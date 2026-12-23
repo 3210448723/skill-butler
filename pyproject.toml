@@ -22,11 +22,6 @@ dependencies = [
   "PyYAML>=6.0",
 ]
 
-[project.optional-dependencies]
-dev = [
-  "tiktoken>=0.7.0",
-]
-
 [project.urls]
 Repository = "https://github.com/3210448723/skill-butler"
 Documentation = "https://github.com/3210448723/skill-butler/blob/main/docs/skill_butler_design.md"

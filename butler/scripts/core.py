@@ -459,9 +459,15 @@ def remove_dir_link(link_path: Path, protected_entries: frozenset[str] = PROTECT
 
 
 def tokenize_terms(text: str) -> set[str]:
-    """提取中英文检索词元（英文按词切分，中文提取连续双字词组以兼顾零依赖语义召回）。"""
+    """提取中英文检索词元（英文保留完整连字符标识并同步切分连字符/下划线子词干，中文提取连续双字词组以兼顾零依赖召回）。"""
     lowered = text.lower()
-    tokens = set(re.findall(r"[a-z0-9][a-z0-9_-]*", lowered))
+    raw_ascii = re.findall(r"[a-z0-9][a-z0-9_-]*", lowered)
+    tokens = set(raw_ascii)
+    for tok in raw_ascii:
+        if "-" in tok or "_" in tok:
+            for sub in re.split(r"[-_]+", tok):
+                if len(sub) >= 2:
+                    tokens.add(sub)
     for chunk in re.findall(r"[\u4e00-\u9fff]+", lowered):
         if len(chunk) == 1:
             tokens.add(chunk)
@@ -469,6 +475,29 @@ def tokenize_terms(text: str) -> set[str]:
             for i in range(len(chunk) - 1):
                 tokens.add(chunk[i : i + 2])
     return tokens
+
+
+def normalize_cli_global_flags(argv: list[str]) -> list[str]:
+    """支持将 --json 与 --root <dir> 放在命令行的任意位置（前置于子命令之前供 argparse 统一解析，消除尾部参数报错）。"""
+    hoisted: list[str] = []
+    rest: list[str] = []
+    idx = 0
+    while idx < len(argv):
+        tok = argv[idx]
+        if tok == "--json":
+            if "--json" not in hoisted:
+                hoisted.append("--json")
+            idx += 1
+        elif tok == "--root" and idx + 1 < len(argv):
+            hoisted.extend(["--root", argv[idx + 1]])
+            idx += 2
+        elif tok.startswith("--root="):
+            hoisted.append(tok)
+            idx += 1
+        else:
+            rest.append(tok)
+            idx += 1
+    return [*hoisted, *rest]
 
 
 def emit_output(payload: dict[str, Any], as_json: bool = False) -> None:

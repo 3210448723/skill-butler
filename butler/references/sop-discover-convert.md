@@ -92,8 +92,8 @@ python <butler_dir>/scripts/butler_cli.py --json reconcile-pointers --dry-run
 若在控制面完成组织化之后发现新增外部伴生工具配置，或升级旧版控制面需补齐 `sources/<suite-id>/repo` 并刷新外部路径指针文件，可随时独立执行：
 
 ```bash
-python ~/.skill-butler/butler/scripts/butler_cli.py reconcile-pointers --dry-run
-python ~/.skill-butler/butler/scripts/butler_cli.py reconcile-pointers --confirm
+python "<butler_dir>/scripts/butler_cli.py" reconcile-pointers --dry-run
+python "<butler_dir>/scripts/butler_cli.py" reconcile-pointers --confirm
 ```
 
 ---
@@ -102,11 +102,11 @@ python ~/.skill-butler/butler/scripts/butler_cli.py reconcile-pointers --confirm
 
 - **事务级字节原样回滚（`rollback`）**：将 `organize` 迁移前的所有历史平铺目录、整仓 `.git`、历史联接、跨端副本**以及被改写/新建的外部路径指针文件** 100% 字节级原位还原：
   ```bash
-  python ~/.skill-butler/butler/scripts/butler_cli.py rollback --tx latest --dry-run
-  python ~/.skill-butler/butler/scripts/butler_cli.py rollback --tx latest --confirm
+  python "<butler_dir>/scripts/butler_cli.py" rollback --tx latest --dry-run
+  python "<butler_dir>/scripts/butler_cli.py" rollback --tx latest --confirm
   ```
 - **通用扁平化导出（`flatten`）**：将全部（`all`）、某套件（`suite:<id>`）或某类目（`category:<prefix>`）技能（含新装或魔改项，自动在同级物化 `shared-references` 等共享目录）导出为独立物理文件夹，可选 `--unmount-butler` 彻底切回无管家原生扁平模式：
   ```bash
-  python ~/.skill-butler/butler/scripts/butler_cli.py flatten --scope all --mode copy --unmount-butler --dry-run
-  python ~/.skill-butler/butler/scripts/butler_cli.py flatten --scope all --mode copy --unmount-butler --confirm
+  python "<butler_dir>/scripts/butler_cli.py" flatten --scope all --mode copy --unmount-butler --dry-run
+  python "<butler_dir>/scripts/butler_cli.py" flatten --scope all --mode copy --unmount-butler --confirm
   ```

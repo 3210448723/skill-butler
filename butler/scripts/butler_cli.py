@@ -14,7 +14,14 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from core import ControlPlane, create_dir_link, emit_output, is_dir_link, remove_dir_link  # noqa: E402
+from core import (  # noqa: E402
+    ControlPlane,
+    create_dir_link,
+    emit_output,
+    is_dir_link,
+    normalize_cli_global_flags,
+    remove_dir_link,
+)
 
 VERSION = "1.0.0"
 
@@ -26,24 +33,42 @@ CORE_DOMAIN_SCRIPTS: dict[str, Path] = {
 }
 
 SHORTCUTS: dict[str, tuple[str, str]] = {
+    # ledger 域快捷指令
     "init": ("ledger", "init"),
     "inspect": ("ledger", "inspect-source"),
+    "inspect-source": ("ledger", "inspect-source"),
     "add-category": ("ledger", "add-category"),
     "reclassify": ("ledger", "reclassify"),
+    "register-suite": ("ledger", "register-suite"),
     "import-suite": ("ledger", "import-suite"),
+    "stage": ("ledger", "stage"),
+    "commit": ("ledger", "commit"),
+    "abort": ("ledger", "abort"),
+    "rebuild": ("ledger", "rebuild"),
     "browse": ("ledger", "browse"),
     "search": ("ledger", "search"),
     "record-use": ("ledger", "record-use"),
     "check-drift": ("ledger", "check-drift"),
     "audit": ("ledger", "audit"),
-    "status": ("mount", "status"),
+    "archive": ("ledger", "archive"),
+    "restore": ("ledger", "restore"),
+    "purge": ("ledger", "purge"),
+    # mount 域快捷指令
+    "register-agent": ("mount", "register-agent"),
+    "mount-butler": ("mount", "mount-butler"),
+    "pin": ("mount", "pin"),
+    "unpin": ("mount", "unpin"),
     "diy": ("mount", "diy"),
     "sync-mounts": ("mount", "sync-mounts"),
+    "status": ("mount", "status"),
+    # diff 域快捷指令
     "snapshot": ("diff", "snapshot"),
+    "gen-patch": ("diff", "gen-patch"),
     "record-mod": ("diff", "record-mod"),
     "stage-update": ("diff", "stage-update"),
     "three-way": ("diff", "three-way"),
     "apply-update": ("diff", "apply-update"),
+    # migrate 域快捷指令
     "discover": ("migrate", "discover"),
     "generate-plan": ("migrate", "generate-plan"),
     "update-plan": ("migrate", "update-plan"),
@@ -123,7 +148,7 @@ def print_help(plugins: dict[str, Path]) -> None:
 
 
 def main() -> None:
-    argv = sys.argv[1:]
+    argv = normalize_cli_global_flags(sys.argv[1:])
     if argv and argv[0] in ("-v", "--version"):
         print(f"skill-butler {VERSION}")
         return

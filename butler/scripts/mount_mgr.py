@@ -17,6 +17,7 @@ from core import (
     emit_output,
     is_dir_link,
     load_json,
+    normalize_cli_global_flags,
     read_link_target,
     remove_dir_link,
     scan_host_builtin_skills,
@@ -120,14 +121,22 @@ def _assert_not_host_builtin(
 
 
 def cmd_register_agent(cp: ControlPlane, args: argparse.Namespace) -> None:
-    """在控制面登记或覆盖受管 Agent 的 skills 目录路径。"""
+    """在控制面登记或覆盖受管 Agent 的 skills 目录路径（可选 --keep-defaults 在既有默认列表基础上追加）。"""
     targets, profiles, is_custom = load_agents_state(cp)
-    if not is_custom:
+    if not is_custom and not getattr(args, "keep_defaults", False):
         targets = {}
     target_dir = Path(args.skills_dir).expanduser().resolve()
     targets[args.name] = target_dir
     save_agents_state(cp, targets, profiles)
-    emit_output({"status": "agent_registered", "agent": args.name, "skills_dir": str(target_dir)}, args.json)
+    emit_output(
+        {
+            "status": "agent_registered",
+            "agent": args.name,
+            "skills_dir": str(target_dir),
+            "all_registered_agents": sorted(targets.keys()),
+        },
+        args.json,
+    )
 
 
 def cmd_mount_butler(cp: ControlPlane, args: argparse.Namespace) -> None:
@@ -489,6 +498,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_reg = sub.add_parser("register-agent", help="登记或覆盖受管 Agent 的 skills 目录路径")
     p_reg.add_argument("name")
     p_reg.add_argument("skills_dir")
+    p_reg.add_argument("--keep-defaults", action="store_true", help="首次自定义登记时保留默认 Agent 集合并在此基础上追加")
 
     p_mb = sub.add_parser("mount-butler", help="将 skill-butler 常驻入口挂载至 Agent 目录")
     p_mb.add_argument("--agents")
@@ -533,7 +543,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_cli_global_flags(sys.argv[1:]))
     cp = ControlPlane(args.root)
 
     dispatch = {

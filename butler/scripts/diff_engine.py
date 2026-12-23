@@ -22,6 +22,7 @@ from core import (
     compute_tree_hash,
     emit_output,
     load_yaml,
+    normalize_cli_global_flags,
     utc_now_iso,
 )
 from ledger_ops import copy_clean_skill_tree, load_registry, rebuild_derived_views
@@ -300,9 +301,11 @@ def analyze_three_way(cp: ControlPlane, skill_id: str, staged_new: Path) -> dict
             u_lines = read_normalized_file(up_files[rel])[1] if rel in up_files else []
             diff_bl = "".join(difflib.unified_diff(b_lines, l_lines, fromfile=f"base/{rel}", tofile=f"local/{rel}"))
             diff_bu = "".join(difflib.unified_diff(b_lines, u_lines, fromfile=f"base/{rel}", tofile=f"upstream/{rel}"))
+            c_type = "modify_delete" if (rel not in local_files or rel not in up_files) else "content_overlap"
             overlapping_conflicts.append(
                 {
                     "file": rel,
+                    "conflict_type": c_type,
                     "base_to_local_diff": diff_bl[:3000],
                     "base_to_upstream_diff": diff_bu[:3000],
                 }
@@ -683,7 +686,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_cli_global_flags(sys.argv[1:]))
     cp = ControlPlane(args.root)
 
     dispatch = {

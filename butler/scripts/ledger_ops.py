@@ -26,6 +26,7 @@ from core import (
     is_dir_link,
     load_json,
     load_yaml,
+    normalize_cli_global_flags,
     parse_skill_frontmatter,
     read_link_target,
     remove_dir_link,
@@ -1198,9 +1199,11 @@ def cmd_browse(cp: ControlPlane, args: argparse.Namespace) -> None:
     reg = load_registry(cp)
     clusters = _active_cluster_routes(reg)
     matched: list[dict[str, Any]] = []
+    suite_meta_out: dict[str, Any] | None = None
 
     if target.startswith("suite:"):
         suite_id = target.split(":", 1)[1]
+        suite_meta_out = reg["suites"].get(suite_id)
         for sid, entry in sorted(reg["skills"].items()):
             if entry.get("status") != "archived" and entry.get("suite_id") == suite_id:
                 grp = entry.get("conflict_group")
@@ -1209,6 +1212,7 @@ def cmd_browse(cp: ControlPlane, args: argparse.Namespace) -> None:
                     {
                         "id": sid,
                         **entry,
+                        "skill_md": (cp.resolve_path(entry["vault_path"]) / "SKILL.md").as_posix(),
                         "requires_user_choice": len(routes) >= 2,
                         "cluster_routes": routes if len(routes) >= 2 else [],
                     }
@@ -1225,13 +1229,17 @@ def cmd_browse(cp: ControlPlane, args: argparse.Namespace) -> None:
                     {
                         "id": sid,
                         **entry,
+                        "skill_md": (cp.resolve_path(entry["vault_path"]) / "SKILL.md").as_posix(),
                         "requires_user_choice": len(routes) >= 2,
                         "cluster_routes": routes if len(routes) >= 2 else [],
                     }
                 )
 
     if args.json:
-        emit_output({"target": target, "count": len(matched), "skills": matched}, True)
+        payload: dict[str, Any] = {"target": target, "count": len(matched), "skills": matched}
+        if suite_meta_out is not None:
+            payload["suite"] = suite_meta_out
+        emit_output(payload, True)
         return
 
     if not matched:
@@ -1248,7 +1256,7 @@ def cmd_browse(cp: ControlPlane, args: argparse.Namespace) -> None:
             else ""
         )
         print(f"- {item['id']} [{item.get('category')}] {badge}{item.get('description', '')}{hint}{choice_warn}")
-        print(f"  路径: {item.get('vault_path')}/SKILL.md")
+        print(f"  路径: {item['skill_md']}")
 
 
 def cmd_search(cp: ControlPlane, args: argparse.Namespace) -> None:
@@ -1355,12 +1363,32 @@ def cmd_record_use(cp: ControlPlane, args: argparse.Namespace) -> None:
     entry["last_used_at"] = utc_now_iso()
     atomic_write_json(cp.registry_path, reg)
 
-    skill_md = cp.resolve_path(entry["vault_path"]) / "SKILL.md"
+    skill_dir = cp.resolve_path(entry["vault_path"])
+    skill_md = skill_dir / "SKILL.md"
+    suite_id = entry.get("suite_id")
+    suite_repo_phys: str | None = None
+    suite_shared_phys: list[str] = []
+    if suite_id and suite_id in reg["suites"]:
+        smeta = reg["suites"][suite_id]
+        if smeta.get("canonical_repo_path"):
+            rp = cp.resolve_path(smeta["canonical_repo_path"])
+            if rp.is_dir():
+                suite_repo_phys = rp.as_posix()
+        sroot = cp.resolve_path(smeta["vault_root"])
+        for sh_name in smeta.get("shared_dirs", []):
+            shp = sroot / sh_name
+            if shp.is_dir():
+                suite_shared_phys.append(shp.as_posix())
+
     emit_output(
         {
             "skill_id": args.skill_id,
             "usage_count": entry["usage_count"],
+            "skill_dir": skill_dir.as_posix(),
             "skill_md_path": skill_md.as_posix(),
+            "suite_id": suite_id,
+            "suite_shared_dirs": suite_shared_phys,
+            "suite_canonical_repo_path": suite_repo_phys,
         },
         args.json,
     )
@@ -1469,7 +1497,7 @@ def cmd_archive(cp: ControlPlane, args: argparse.Namespace) -> None:
     for ag_name, ag_dir in agent_map.items():
         link_path = ag_dir / args.skill_id
         if is_dir_link(link_path):
-            remove_dir_link(link_path)
+            remove_dir_link(link_path, cp.protected_entries)
             unmounted.append(ag_name)
 
     src_dir = cp.resolve_path(entry["vault_path"])
@@ -1510,6 +1538,9 @@ def cmd_restore(cp: ControlPlane, args: argparse.Namespace) -> None:
 
     restore_dir.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(src_dir), str(restore_dir))
+    if entry.get("suite_id") and entry["suite_id"] in reg["suites"]:
+        smeta = reg["suites"][entry["suite_id"]]
+        _ensure_suite_shared_links(cp.resolve_path(smeta["vault_root"]), restore_dir.parent, smeta.get("shared_dirs", []))
 
     prev_status = entry.pop("previous_status", "vaulted")
     entry.pop("previous_vault_path", None)
@@ -1679,7 +1710,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_cli_global_flags(sys.argv[1:]))
     cp = ControlPlane(args.root)
 
     dispatch = {

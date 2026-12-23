@@ -1,8 +1,8 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "target_skill": "skill-butler",
   "skill_md_path": "butler/SKILL.md",
-  "description_note": "回归测试集：验证 skill-butler 的触发边界，确保垂直专项任务、存量扁平技能盘点互转与全生命周期管理100%触发（正例），而通用常识问答、简单单步代码/文本处理绝不误触发（反例）。",
+  "description_note": "回归测试集：验证 skill-butler 的触发边界，确保垂直专项任务、存量扁平技能盘点互转、外部指针校准与全生命周期管理100%触发（正例），而通用常识问答、普通业务代码修 Bug 与简单单步文本处理绝不误触发（反例）。",
   "positive_cases": [
     {
       "id": "pos_route_vllm_deploy",
@@ -26,25 +26,39 @@
       "expected_action": "检索 research/manuscript/paper-drafting，检测到同簇存在多条活跃论文写作路线时，先用一句话展示各自 routing_hint 并给出推荐理由请用户选择"
     },
     {
+      "id": "pos_route_rebuttal_and_cv",
+      "category": "vertical_domain_routing",
+      "prompt": "审稿人质疑我们实验缺少消融对比，帮我起草一份点对点的顶会 Rebuttal 审稿回复",
+      "expected_trigger": true,
+      "expected_action": "检索 research/peer-review/rebuttal-resubmit 下的审稿回复技能并按同簇协议路由"
+    },
+    {
       "id": "pos_lifecycle_discover_and_convert",
       "category": "lifecycle_discover_convert",
       "prompt": "扫描一下我电脑上已经平铺安装的那些 Skill，区分哪些是自带的、哪些是第三方的并找出它们的 GitHub 仓库和关联集合，顺便支持以后需要时再转回扁平目录",
       "expected_trigger": true,
-      "expected_action": "读取 references/sop-discover-convert.md，调用 migrate_mgr.py discover 溯源聚类，并用 organize / flatten / rollback 提供双向无损转换"
+      "expected_action": "读取 references/sop-discover-convert.md，调用 butler_cli.py discover 溯源聚类，并用 organize / flatten / rollback 提供双向无损转换"
+    },
+    {
+      "id": "pos_lifecycle_reconcile_pointers",
+      "category": "lifecycle_external_pointers",
+      "prompt": "迁移整理完本地技能后，帮我巡检并修复一下外部伴生工具配置文件里的旧路径指针",
+      "expected_trigger": true,
+      "expected_action": "调用 butler_cli.py reconcile-pointers --dry-run 预览并在确认后同步外部路径指针"
     },
     {
       "id": "pos_lifecycle_install_repo",
       "category": "lifecycle_install_suite",
       "prompt": "把 GitHub 上这个多技能仓库克隆下来装到我的技能库里，注意别污染全局目录",
       "expected_trigger": true,
-      "expected_action": "读取 references/sop-install-classify.md，执行 inspect-source 识别套件与平行变体，走 Suite Variant Filter 或多级归类入库"
+      "expected_action": "读取 references/sop-install-classify.md，执行 inspect 识别套件与平行变体，走 Suite Variant Filter 或多级归类入库"
     },
     {
       "id": "pos_lifecycle_modify_track",
       "category": "lifecycle_modify_patch",
       "prompt": "我刚才手工改了 vault 里 vllm-deploy 技能的镜像源地址和启动脚本，帮我做一下留痕记录",
       "expected_trigger": true,
-      "expected_action": "读取 references/sop-modify-patch.md，执行 check-drift 与 diff_engine.py record-mod --by manual_drift_reconciled"
+      "expected_action": "读取 references/sop-modify-patch.md，执行 check-drift 与 record-mod --by manual_drift_reconciled"
     },
     {
       "id": "pos_lifecycle_update_conflict",
@@ -58,7 +72,7 @@
       "category": "lifecycle_mount_diy",
       "prompt": "把 sdd-guardrail 设为所有 Agent 常驻生效，另外单独给 Codex 额外置顶一下 gdb-helper，停用并归档旧版海报技能",
       "expected_trigger": true,
-      "expected_action": "调用 mount_mgr.py pin --always-on、mount_mgr.py diy codex --add 及 ledger_ops.py archive"
+      "expected_action": "调用 butler_cli.py pin --always-on、diy codex --add 及 archive"
     }
   ],
   "negative_cases": [
@@ -96,6 +110,13 @@
       "prompt": "把当前目录下 README.md 第 5 行的错别字‘配制’改成‘配置’",
       "expected_trigger": false,
       "reason": "明确指向当前普通业务项目的简单错字修改，与技能库无关"
+    },
+    {
+      "id": "neg_normal_bugfix_in_workspace",
+      "category": "direct_workspace_bugfix",
+      "prompt": "检查当前项目 src/auth/login.py 第 42 行的空指针报错并修复这个返回值判断问题",
+      "expected_trigger": false,
+      "reason": "常规单文件局部 Bug 修复，不应因包含‘检查’‘修复’字眼而误触发技能管家"
     }
   ]
 }

@@ -25,7 +25,7 @@
 
 ### 设计目标
 
-- **极致上下文节制与四层渐进式披露**：默认扫描面仅保留 `skill-butler`（< 300 Tokens）、极少数横切常驻技能（`always_on`）与高频置顶技能（`pinned`）；其余资产按“常驻层 $\to$ 二级汇聚与套件骨架层 $\to$ 三级+局部消歧层 $\to$ 技能正文层”四级按需披露。
+- **极致上下文节制与四层渐进式披露**：默认扫描面仅保留 `skill-butler`（会话启动仅注入精炼的 Frontmatter 触发描述，激活后提供一步到位的自包含路由指令并将复杂治理分流至按需 SOP）、极少数横切常驻技能（`always_on`）与高频置顶技能（`pinned`）；其余资产按“常驻层 $\to$ 二级汇聚与套件骨架层 $\to$ 三级+局部消歧层 $\to$ 技能正文层”四级按需披露。
 - **存量扁平盘点溯源与双向无损互转**：自动区分宿主自带原生技能、第三方公开仓库技能（多维推断 `repo_url`）与本机自研技能，自动聚类原本同属一个公开仓库或存在协同互指关系的关联技能群，并提供事务级安全的 `organize`（扁平 $\to$ 组织化）、`flatten`（组织化 $\to$ 扁平）与 `rollback`（字节级原样回滚）双向转换引擎。
 - **预设三级通用分类与 30+ 动态裂变**：内置十大通用领域预设三级深度（`<L1>/<L2>/<L3>`）规范树，支持命令行 `add-category` 动态注册新子类；任一节点直属技能达 `30+` 自动触发分类裂变建议，并支持结构化 `tags` 与 `conflict_group` 进阶自定义细分。
 - **成套技能集优先与主变体筛选（Suite Variant Filter）**：多技能仓库优先以 `vault/suites/<suite-id>/` 自成一类纳管；遇到多宿主平行变体目录时，仅激活一套主变体进入 `catalog.json`，其余变体留存 `sources/<suite-id>/` 备查（或按宿主绑定）。
@@ -147,7 +147,7 @@ Skill Butler 严格遵守以下六条不可违背的系统不变量：
 ├── archive/<skill-id>/                # 软删除停用区（无损可恢复）
 ├── backups/tx-<timestamp>/            # 扁平 -> 组织化迁移事务原始备份包（含 entries/ 与 pointers/，支持一键字节级回滚）
 └── butler/
-    ├── SKILL.md                       # 极简常驻总入口（严格 < 300 Tokens）
+    ├── SKILL.md                       # 自包含渐进路由与生命周期分发总入口
     ├── config/                        # taxonomy.yaml / butler.default.yaml / local.example.yaml
     ├── evals/trigger_cases.json       # 触发器正反例回归评测集
     ├── references/                    # sop-discover-convert / sop-install-classify / sop-modify-patch / sop-update-conflict

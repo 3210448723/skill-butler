@@ -28,6 +28,7 @@ from core import (
     emit_output,
     is_dir_link,
     load_json,
+    normalize_cli_global_flags,
     parse_skill_frontmatter,
     read_link_target,
     remove_dir_link,
@@ -2623,7 +2624,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_cli_global_flags(sys.argv[1:]))
     cp = ControlPlane(args.root)
 
     dispatch = {

@@ -14,7 +14,7 @@
   - [LICENSE](./LICENSE)：MIT Non-Commercial License（MIT-NC）非商业开源许可协议
   - [.gitignore](./.gitignore) 与 [requirements.txt](./requirements.txt)
 - **管家元技能入口、配置层、SOP 手册与评测集**
-  - [butler/SKILL.md](./butler/SKILL.md)：极简常驻总入口（实测 `< 300` Tokens）
+  - [butler/SKILL.md](./butler/SKILL.md)：自包含渐进路由与全生命周期 SOP 分发总入口
   - [butler/config/taxonomy.yaml](./butler/config/taxonomy.yaml)：十大通用领域预设三级分类基线（内置 `fission_threshold: 30`）
   - [butler/config/butler.default.yaml](./butler/config/butler.default.yaml) 与 [butler/config/local.example.yaml](./butler/config/local.example.yaml)：脱敏公共配置与本地覆盖模板
   - [butler/references/sop-discover-convert.md](./butler/references/sop-discover-convert.md)
@@ -34,7 +34,7 @@
 
 ## 关键架构决策基线
 
-- **四层渐进式披露与多级分类裂变**：Tier 0 常驻严控 `< 300` Tokens；Tier 1 `INDEX.md` 按二级汇聚保持恒定低体积；预设十大领域三级分类，支持 CLI `add-category` 动态建类与 `30+` 规模裂变提醒。
+- **四层渐进式披露与多级分类裂变**：会话启动仅暴露 `skill-butler` 与极少数常驻技能的 Frontmatter，激活后由自包含 `SKILL.md` 提供零试错检索指令并将复杂治理按需分流至 `references/sop-*.md`；Tier 1 `INDEX.md` 按二级汇聚保持结构化低体积；预设十大领域中英双语三级分类，支持 CLI `add-category` 动态建类与 `30+` 规模裂变提醒。
 - **双轨常驻、跨端共享与单宿主 DIY**：区分 `always_on`（横切守卫，豁免冷门降级）与 `pinned`（阶段高频）；默认多宿主共享全局常驻集，支持 `mount_mgr.py diy` 单宿主个性化覆盖。
 - **宿主原生只读保护与套件主变体筛选**：永久只读保护宿主 `.system`、`builtin/skills` 等原生技能并拦截同名软链遮蔽；基于集合重叠算法分离同级及嵌套平行宿主变体，仅激活主变体入检索索引，其余存 `sources/` 备查。
 - **存量扁平溯源聚类、外部指针闭环治理与双向无损互转**：多层证据链自动还原第三方平铺技能的公开仓库 URL（含远程候选描述一致性防误绑校验），聚合同源拆散集合与互指协同家族；自动发现并事务级更新外部伴生路径指针文件（如 `~/.<tool>/repo`、`repo.txt`、`mcp.json`）及留存 `sources/<suite>/repo` 伴生运行时树，提供 `organize`、`reconcile-pointers`、`flatten` 与字节级 `rollback`。

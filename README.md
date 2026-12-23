@@ -20,13 +20,13 @@
 - **本地魔改与上游更新互斥（Customization vs. Update）**：一旦为适配本地环境微调了第三方 Skill，上游更新极易静默冲掉定制心血。
 - **多端资产割裂（Multi-Agent Fragmentation）**：不同 CLI Agent 各自维护独立目录，同一份技能多处重复拷贝、版本漂移。
 
-**Skill Butler** 不引入任何后台守护进程或重型数据库，仅依托**物理隔离的本地文件系统 + 确定性 Python 脚本 + 低于 300 Tokens 的极简常驻元技能**，为多端 Agent 构建统一的技能治理控制面。
+**Skill Butler** 不引入任何后台守护进程或重型数据库，仅依托**物理隔离的本地文件系统 + 确定性 Python 脚本 + 轻量常驻触发头与自包含路由总控元技能**，为多端 Agent 构建统一的技能治理控制面。
 
 ---
 
 ## 核心特性
 
-- **极简常驻与四层渐进式披露**：Agent 扫描区默认仅挂载 `skill-butler`（实测 `< 300` Tokens）及极少数常驻技能；其余技能按“常驻层 $\to$ 二级汇聚与套件骨架层（`INDEX.md`）$\to$ 三级+局部消歧层（`views/*.md` / `browse`）$\to$ 技能正文层”按需加载。
+- **极简常驻扫描面与四层渐进式披露**：Agent 扫描区默认仅挂载 `skill-butler`（会话启动仅注入精炼的 Frontmatter 触发描述，激活后提供一步到位的自包含检索路由指引）及极少数常驻技能；其余技能按“常驻层 $\to$ 二级汇聚与套件骨架层（`INDEX.md`）$\to$ 三级+局部消歧层（`views/*.md` / `browse`）$\to$ 技能正文层”按需加载。
 - **十大领域中英双语预设三级分类与 30+ 动态裂变**：内置正交、领域中立的中英双语三级分类树（[taxonomy.yaml](./butler/config/taxonomy.yaml)），确保中英文第三方公开技能均能获得高精度零样本归类建议；支持命令行 `add-category` 动态扩展子类；单节点直属技能达 `30+` 时自动输出标签聚类裂变建议，并支持 `reclassify` 无损下沉（自动重连挂载软链）。
 - **成套技能集一等公民、伴生运行时与主变体筛选（Suite Variant Filter）**：多技能仓库优先以 `vault/suites/<suite-id>/` 整体纳管，自动推断核心流水线 `entrypoints` 并联接 `shared-references` 等共享目录；附带 `tools/`、`mcp-servers/` 等伴生脚本的整仓自动留存 `sources/<suite-id>/repo/` 规范运行时树；集合重叠检测算法自动识别同级或嵌套平行宿主变体，仅激活一套主变体进入检索索引，其余变体归存 `sources/` 备查。
 - **外部路径指针与外围配置闭环治理**：自动扫描宿主外围配置（如 `mcp.json`、`config.toml`）并零硬编码自发现技能声明的伴生隐藏目录（如 `~/.<tool>/repo`、`repo.txt` 及外部软链），在 `organize` 与 `reconcile-pointers` 时事务级同步更新旧路径指针，`rollback` 时字节级原样还原，彻底杜绝迁移后伴生脚本寻址断裂。
@@ -48,7 +48,7 @@
 │  └── [Symlink / NTFS Junction] -> skill-butler + always_on/pinned + DIY │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     │
-        Tier 0 常驻入口 (<300 Tokens) ──► Tier 1 全局骨架 (ledger/INDEX.md)
+        Tier 0 常驻触发头 + 自包含路由入口 ──► Tier 1 全局骨架 (ledger/INDEX.md)
                                               │
         Tier 3 按路径读单一 SKILL.md  ◄── Tier 2 局部消歧 (browse / search / views/)
                                     │
@@ -163,7 +163,7 @@ python butler/scripts/butler_cli.py apply-update vllm-deploy --strategy merged -
 ```text
 .
 ├── butler/                            # 管家元技能本体与确定性控制面引擎
-│   ├── SKILL.md                       # 常驻极简路由总入口 (< 300 Tokens)
+│   ├── SKILL.md                       # 自包含渐进路由与生命周期分发总入口
 │   ├── config/
 │   │   ├── taxonomy.yaml              # 十大通用领域预设三级分类基线 (支持动态裂变扩展)
 │   │   ├── butler.default.yaml        # 公共默认运行参数 (已脱敏)
