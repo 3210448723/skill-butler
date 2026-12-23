@@ -1051,10 +1051,13 @@ def rebuild_derived_views(cp: ControlPlane) -> dict[str, Any]:
         ]
         by_subcat: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         for sid, entry in s_items:
-            by_subcat.setdefault(entry.get("suite_category") or "default", []).append((sid, entry))
+            cat_parts = [p for p in (entry.get("category") or "").split("/") if p]
+            fallback_group = "/".join(cat_parts[:2]) if len(cat_parts) >= 2 else "general"
+            sub_label = f"原生子分类：{entry['suite_category']}" if entry.get("suite_category") else f"领域归类分组：{fallback_group}"
+            by_subcat.setdefault(sub_label, []).append((sid, entry))
 
         for subcat, items in sorted(by_subcat.items()):
-            lines.append(f"## 原生子分类：{subcat}")
+            lines.append(f"## {subcat}")
             lines.append("")
             lines.append("| 技能标识 | 映射多级领域 | 描述与角色 | 路由消歧提示 |")
             lines.append("| :--- | :--- | :--- | :--- |")

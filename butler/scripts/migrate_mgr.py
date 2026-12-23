@@ -790,7 +790,28 @@ def cmd_update_plan(cp: ControlPlane, args: argparse.Namespace) -> None:
             for fitem in st.get("flattened_dirs_to_absorb", []):
                 if fitem["folder_name"] == sid:
                     return fitem
+            if sid in st.get("member_overrides", {}):
+                return st["member_overrides"][sid]
+        # 若为尚未展开的整仓子技能（如 monorepo 内的成员），允许直接挂入指定套件（格式 <suite_id>/<skill_name>）
+        if "/" in sid:
+            st_key, m_name = sid.split("/", 1)
+            if st_key in suites_by_id:
+                return suites_by_id[st_key].setdefault("member_overrides", {}).setdefault(m_name, {})
         raise KeyError(f"在迁移计划中未找到技能 '{sid}'")
+
+    for expr in args.rename_suite or []:
+        old_id, new_id = [x.strip() for x in expr.split("=", 1)]
+        if old_id not in suites_by_id:
+            raise KeyError(f"未找到待重命名的套件 '{old_id}'")
+        st_obj = suites_by_id.pop(old_id)
+        st_obj["suite_id"] = new_id
+        suites_by_id[new_id] = st_obj
+        changes.append(f"rename_suite:{old_id}->{new_id}")
+
+    for arch_id in args.archive_on_import or []:
+        tgt = _find_skill_target(arch_id.strip())
+        tgt["archive_on_import"] = True
+        changes.append(f"archive_on_import:{arch_id.strip()}")
 
     for expr in args.set_category or []:
         sid, cat = [x.strip() for x in expr.split("=", 1)]
@@ -869,6 +890,14 @@ def cmd_update_plan(cp: ControlPlane, args: argparse.Namespace) -> None:
                     "tree_hash": sk_obj["tree_hash"],
                     "drifted_from_monorepo": False,
                     "suggested_category": sk_obj["category"],
+                    "source_type": sk_obj.get("source_type", "local_authored"),
+                    "source_ref": sk_obj.get("source_ref"),
+                    "residency": sk_obj.get("residency", "on_demand"),
+                    "residency_reason": sk_obj.get("residency_reason", ""),
+                    "conflict_group": sk_obj.get("conflict_group"),
+                    "role_in_cluster": sk_obj.get("role_in_cluster", "primary"),
+                    "routing_hint": sk_obj.get("routing_hint", ""),
+                    "superseded_by": sk_obj.get("superseded_by"),
                 }
             )
         suites_by_id[st_id] = {
@@ -1019,12 +1048,26 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
             cat = "/".join(taxonomy.validate(fitem.get("suggested_category") or default_cat))
 
             f_res = fitem.get("residency", "on_demand")
-            f_status = (
-                "locally_modified"
-                if fitem.get("drifted_from_monorepo")
-                else ("pinned" if f_res in ("pinned", "always_on") else "vaulted")
-            )
-            reg["skills"][final_id] = {
+            to_arch = bool(fitem.get("archive_on_import"))
+            if to_arch:
+                arch_dest = cp.archive_dir / final_id
+                if arch_dest.exists():
+                    shutil.rmtree(arch_dest)
+                shutil.move(str(dest_dir), str(arch_dest))
+                v_logical = cp.to_logical_path(arch_dest)
+                prev_logical = cp.to_logical_path(dest_dir)
+                f_status = "archived"
+                f_res = "on_demand"
+            else:
+                v_logical = cp.to_logical_path(dest_dir)
+                prev_logical = None
+                f_status = (
+                    "locally_modified"
+                    if fitem.get("drifted_from_monorepo")
+                    else ("pinned" if f_res in ("pinned", "always_on") else "vaulted")
+                )
+
+            entry_obj = {
                 "canonical_name": cname,
                 "source_type": fitem.get("source_type") or ("external_git" if st.get("repo_url") else "local_authored"),
                 "source_ref": fitem.get("source_ref") or f"{st.get('repo_url') or sid}@{cname}",
@@ -1043,7 +1086,7 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
                 "role_in_cluster": fitem.get("role_in_cluster", "primary"),
                 "superseded_by": fitem.get("superseded_by"),
                 "is_meta_skill": cat.startswith("meta/"),
-                "vault_path": cp.to_logical_path(dest_dir),
+                "vault_path": v_logical,
                 "upstream_hash": thash,
                 "local_hash": thash,
                 "installed_at": now,
@@ -1051,6 +1094,10 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
                 "usage_count": 0,
                 "last_used_at": None,
             }
+            if prev_logical:
+                entry_obj["previous_vault_path"] = prev_logical
+                entry_obj["previous_status"] = "vaulted"
+            reg["skills"][final_id] = entry_obj
             absorbed_names.add(cname)
             absorbed_names.add(fp.name)
             backed_up_records.append(_backup_and_remove_flat_entry(fp, backup_root, fitem["agent"]))
@@ -1082,25 +1129,32 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
                     _ensure_suite_shared_links(suite_root, dest_parent, shared_names)
                     thash = compute_tree_hash(dest_dir)
                     fm = parse_skill_frontmatter(dest_dir / "SKILL.md")
-                    cat = suggest_taxonomy_category(taxonomy, cname, fm["description"])
+                    ov = st.get("member_overrides", {}).get(cname, {})
+                    cat = "/".join(
+                        taxonomy.validate(
+                            ov.get("category")
+                            or ov.get("suggested_category")
+                            or suggest_taxonomy_category(taxonomy, cname, fm["description"])
+                        )
+                    )
                     reg["skills"][final_id] = {
                         "canonical_name": cname,
                         "source_type": "external_git",
                         "source_ref": f"{st.get('repo_url') or sid}@{sub_it['relative_dir']}",
                         "origin_skill_id": None,
                         "status": "vaulted",
-                        "residency": "on_demand",
-                        "residency_reason": "",
+                        "residency": ov.get("residency", "on_demand"),
+                        "residency_reason": ov.get("residency_reason", ""),
                         "mounted_agents": [],
                         "category": cat,
                         "suite_id": sid,
                         "suite_category": nat_cat,
                         "tags": [sid],
                         "description": fm["description"],
-                        "routing_hint": "",
-                        "conflict_group": None,
-                        "role_in_cluster": "primary",
-                        "superseded_by": None,
+                        "routing_hint": ov.get("routing_hint", ""),
+                        "conflict_group": ov.get("conflict_group"),
+                        "role_in_cluster": ov.get("role_in_cluster", "primary"),
+                        "superseded_by": ov.get("superseded_by"),
                         "is_meta_skill": cat.startswith("meta/"),
                         "vault_path": cp.to_logical_path(dest_dir),
                         "upstream_hash": thash,
@@ -1438,6 +1492,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_upd.add_argument("--set-repo", action="append", help="'<skill_id>=<repo_url_or_local_authored>'")
     p_upd.add_argument("--set-cluster", action="append", help="'<skill_id>=<group>|<role>|<routing_hint>[|<superseded_by>]'")
     p_upd.add_argument("--set-suite-variant", action="append", help="'<suite_id>=<variant>'")
+    p_upd.add_argument("--rename-suite", action="append", help="'<old_suite_id>=<new_suite_id>'")
+    p_upd.add_argument("--archive-on-import", action="append", help="导入时直接软删除归档至 archive/ 的废弃技能名")
     p_upd.add_argument("--form-suite", action="append", help="'<suite_id>:<标题>:<id1,id2,...>:<默认多级类目>'")
     p_upd.add_argument("--exclude-skill", action="append", help="从本次迁移计划中排除不予改动的技能 ID")
 
