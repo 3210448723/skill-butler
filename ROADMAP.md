@@ -11,12 +11,13 @@
 | 核心子系统 | 当前状态 | 已落地能力摘要 |
 | :--- | :--- | :--- |
 | **物理隔离与跨端挂载引擎** | 已完成并验证 | 独立 `~/.skill-butler` 控制面；支持 Claude Code、Codex、Cursor、Antigravity 与通用 `.agents`；Windows 自动兼容 Symlink 与免特权 NTFS Junction |
-| **规范三级分类与动态裂变** | 已完成并验证 | 预设十大通用领域三级分类树（`taxonomy.yaml`）；支持 CLI `add-category` 动态扩展三级/四级子类、`reclassify` 自动重连软链、`30+` 规模自动触发标签聚类裂变提醒 |
-| **四层渐进式披露与同簇消歧** | 已完成并验证 | 常驻 `SKILL.md` 严控 `< 300` Tokens；Tier 1 `INDEX.md` 二级汇聚防膨胀；Tier 2 局部视图与同簇多活跃路线一句话 `routing_hint` 对比推荐机制 |
-| **套件纳管与主变体筛选器** | 已完成并验证 | 一等公民 `suites` 模型，自动保留并联接 `shared-references` 等共享目录；集合重叠算法自动分离同级或嵌套平行宿主变体，仅激活主变体入索引，其余存 `sources/` 备查 |
+| **规范三级分类与动态裂变** | 已完成并验证 | 预设十大通用领域中英双语三级分类树（`taxonomy.yaml`）；支持 CLI `add-category` 动态扩展三级/四级子类、`reclassify` 自动重连软链、`30+` 规模自动触发标签聚类裂变提醒 |
+| **四层渐进式披露与同簇消歧** | 已完成并验证 | 常驻 `SKILL.md` 严控 `< 300` Tokens；Tier 1 `INDEX.md` 二级汇聚防膨胀；Tier 2 局部视图（平铺套件自动按 L1/L2 领域分组）与同簇多活跃路线一句话 `routing_hint` 对比推荐机制 |
+| **套件纳管、伴生运行时与主变体筛选** | 已完成并验证 | 一等公民 `suites` 模型，自动推断流水线 `entrypoints` 并联接 `shared-references` 等共享目录；整仓伴生运行时（`tools/`、`mcp-servers/`）自动留存 `sources/<suite>/repo`；集合重叠算法自动分离同级及嵌套平行宿主变体 |
+| **外部路径指针与伴生配置闭环治理** | 已完成并验证 | 配置可扩展扫描 + 技能自声明 `~/.<tool>` 零硬编码发现；`organize` 与独立 `reconcile-pointers` 自动备份并重写外部路径指针文件及软链，`rollback` 字节级原样回滚 |
 | **双轨常驻、单宿主 DIY 与原生保护** | 已完成并验证 | 区分 `always_on`（横切守卫，豁免冷门降级）与 `pinned`（阶段高频）；默认多端共享 + 单宿主 `diy` 增删与变体绑定；宿主 `.system / builtin` 原生技能永久只读防遮蔽 |
 | **魔改留痕与三方冲突裁决引擎** | 已完成并验证 | 幂等原始基准 `base.snapshot`、Unified Diff `local.patch`、`modifications.yaml` 语义留痕；手工修改哈希漂移硬阻断更新；支持预合并草稿与四选一冲突裁决（含 `fork` 原技能血缘固化） |
-| **存量扁平溯源聚类与双向互转** | 已完成并验证 | 只读识别宿主原生/第三方/本地自研技能，多层证据链提取公开仓库 URL，自动聚合同源拆散套件与互指协同家族；支持事务级 `organize`、`flatten` 与字节级 `rollback` |
+| **存量扁平溯源聚类与双向互转** | 已完成并验证 | 只读识别宿主原生/第三方/本地自研技能，多层证据链提取公开仓库 URL（含远程同名异义防误绑校验），自动聚合同源拆散套件与互指协同家族；支持确定性 `update-plan`、事务级 `organize`、`flatten` 与字节级 `rollback` |
 | **高危门禁、触发评测与配置脱敏** | 已完成并验证 | 销毁、覆盖与批量转换全量强制 `--dry-run` 与 `--confirm` 二次确认；内置正反例 `trigger_cases.json`；公共默认配置与本地私有 `local.yaml` 物理分离脱敏 |
 
 ---

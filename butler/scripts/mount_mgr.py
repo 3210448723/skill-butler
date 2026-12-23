@@ -105,11 +105,13 @@ def _resolve_mount_source_for_agent(
     return default_src
 
 
-def _assert_not_host_builtin(agent_name: str, agent_dir: Path, skill_id: str) -> None:
+def _assert_not_host_builtin(
+    agent_name: str, agent_dir: Path, skill_id: str, protected_entries: frozenset[str] = PROTECTED_AGENT_ENTRIES
+) -> None:
     """宿主原生技能只读保护门禁：严禁挂载与该宿主内置原生技能同名的软链，防止遮蔽或干扰宿主调优行为。"""
-    if skill_id in PROTECTED_AGENT_ENTRIES:
+    if skill_id in protected_entries:
         raise PermissionError(f"只读保护拦截：禁止触碰宿主系统保留项 '{skill_id}'。")
-    builtins = scan_host_builtin_skills({agent_name: agent_dir})
+    builtins = scan_host_builtin_skills({agent_name: agent_dir}, protected_entries)
     if skill_id in builtins:
         raise PermissionError(
             f"宿主原生技能只读防遮蔽拦截：Agent '{agent_name}' 内置区已存在原生技能 '{skill_id}' ({builtins[skill_id]})，"
@@ -139,7 +141,7 @@ def cmd_mount_butler(cp: ControlPlane, args: argparse.Namespace) -> None:
         raise FileNotFoundError(f"未找到管家入口 SKILL.md: {butler_src}")
 
     targets_all, _, is_custom = load_agents_state(cp)
-    targets = select_agents(targets_all, is_custom, args.agents)
+    targets = select_agents(targets_all, is_custom, args.agents, cp)
     actions: list[dict[str, str]] = []
 
     for ag_name, ag_dir in targets.items():
@@ -185,7 +187,7 @@ def cmd_pin(cp: ControlPlane, args: argparse.Namespace) -> None:
         raise ValueError("设置 --always-on 横切常驻时，必须通过 --reason 提供常驻理由。")
 
     targets_all, profiles, is_custom = load_agents_state(cp)
-    targets = select_agents(targets_all, is_custom, args.agents)
+    targets = select_agents(targets_all, is_custom, args.agents, cp)
     mounted = set(entry.get("mounted_agents", []))
     actions: list[dict[str, str]] = []
 
@@ -194,7 +196,7 @@ def cmd_pin(cp: ControlPlane, args: argparse.Namespace) -> None:
             actions.append({"agent": ag_name, "path": str(ag_dir / args.skill_id), "action": "skipped_by_agent_diy"})
             continue
 
-        _assert_not_host_builtin(ag_name, ag_dir, args.skill_id)
+        _assert_not_host_builtin(ag_name, ag_dir, args.skill_id, cp.protected_entries)
         src_dir = _resolve_mount_source_for_agent(cp, reg, args.skill_id, entry, ag_name, profiles)
         link_path = ag_dir / args.skill_id
 
@@ -239,7 +241,7 @@ def cmd_unpin(cp: ControlPlane, args: argparse.Namespace) -> None:
     reg = load_registry(cp)
     if args.skill_id not in reg["skills"]:
         raise KeyError(f"未知的 skill_id: {args.skill_id}")
-    if args.skill_id in PROTECTED_AGENT_ENTRIES:
+    if args.skill_id in cp.protected_entries:
         raise PermissionError(f"只读保护拦截：禁止触碰宿主系统目录: {args.skill_id}")
 
     entry = reg["skills"][args.skill_id]
@@ -312,7 +314,7 @@ def _sync_agent_links(
 
         # 先挂载缺失或需切换宿主变体的期望项
         for sid in sorted(desired):
-            _assert_not_host_builtin(ag_name, ag_dir, sid)
+            _assert_not_host_builtin(ag_name, ag_dir, sid, cp.protected_entries)
             entry = reg["skills"][sid]
             src_dir = _resolve_mount_source_for_agent(cp, reg, sid, entry, ag_name, profiles)
             link_path = ag_dir / sid
@@ -342,13 +344,13 @@ def _sync_agent_links(
         # 再清理已不在期望集合中的受管技能软链（严格跳过宿主内置保护项与 skill-butler）
         if ag_dir.is_dir():
             for child in sorted(ag_dir.iterdir()):
-                if child.name in PROTECTED_AGENT_ENTRIES or child.name == BUTLER_ENTRY_NAME:
+                if child.name in cp.protected_entries or child.name == BUTLER_ENTRY_NAME:
                     continue
                 if child.name in managed_ids and child.name not in desired and is_dir_link(child):
                     if dry_run:
                         actions.append({"agent": ag_name, "skill_id": child.name, "action": "would_unmount"})
                     else:
-                        remove_dir_link(child)
+                        remove_dir_link(child, cp.protected_entries)
                         ent = reg["skills"][child.name]
                         ent["mounted_agents"] = sorted(set(ent.get("mounted_agents", [])) - {ag_name})
                         actions.append({"agent": ag_name, "skill_id": child.name, "action": "unmounted"})
@@ -377,7 +379,7 @@ def cmd_diy(cp: ControlPlane, args: argparse.Namespace) -> None:
         for sid in args.add or []:
             if sid not in reg["skills"]:
                 raise KeyError(f"未知的 skill_id: {sid}")
-            _assert_not_host_builtin(args.agent, targets_all[args.agent], sid)
+            _assert_not_host_builtin(args.agent, targets_all[args.agent], sid, cp.protected_entries)
             if sid not in prof["extra_mounts"]:
                 prof["extra_mounts"].append(sid)
             if sid in prof["exclude_mounts"]:
@@ -398,7 +400,7 @@ def cmd_diy(cp: ControlPlane, args: argparse.Namespace) -> None:
     if not args.dry_run:
         save_agents_state(cp, targets_all, profiles)
 
-    selected = select_agents(targets_all, is_custom, args.agent)
+    selected = select_agents(targets_all, is_custom, args.agent, cp)
     sync_actions = _sync_agent_links(cp, reg, selected, profiles, args.dry_run)
     emit_output(
         {
@@ -414,7 +416,7 @@ def cmd_diy(cp: ControlPlane, args: argparse.Namespace) -> None:
 def cmd_sync_mounts(cp: ControlPlane, args: argparse.Namespace) -> None:
     """将全局共享常驻配置与各 Agent DIY 差异化配置一键对齐到各扫描目录。"""
     targets_all, profiles, is_custom = load_agents_state(cp)
-    selected = select_agents(targets_all, is_custom, args.agents)
+    selected = select_agents(targets_all, is_custom, args.agents, cp)
     reg = load_registry(cp)
     actions = _sync_agent_links(cp, reg, selected, profiles, args.dry_run)
     emit_output({"status": "dry_run" if args.dry_run else "synced", "actions": actions}, args.json)
@@ -437,11 +439,11 @@ def cmd_mount_shared(cp: ControlPlane, args: argparse.Namespace) -> None:
 def cmd_status(cp: ControlPlane, args: argparse.Namespace) -> None:
     """巡检所有已登记 Agent 扫描目录：汇报挂载链接、DIY 配置、只读宿主原生技能与未纳管平铺警告。"""
     targets_all, profiles, is_custom = load_agents_state(cp)
-    targets = select_agents(targets_all, is_custom, args.agents)
+    targets = select_agents(targets_all, is_custom, args.agents, cp)
     report: dict[str, Any] = {}
 
     for ag_name, ag_dir in targets.items():
-        builtins = scan_host_builtin_skills({ag_name: ag_dir})
+        builtins = scan_host_builtin_skills({ag_name: ag_dir}, cp.protected_entries)
         if not ag_dir.exists():
             report[ag_name] = {
                 "path": str(ag_dir),
@@ -455,7 +457,7 @@ def cmd_status(cp: ControlPlane, args: argparse.Namespace) -> None:
         unmanaged_dirs: list[str] = []
 
         for child in sorted(ag_dir.iterdir(), key=lambda p: p.name.lower()):
-            if child.name in PROTECTED_AGENT_ENTRIES:
+            if child.name in cp.protected_entries:
                 protected.append(child.name)
             elif is_dir_link(child):
                 tgt = read_link_target(child)

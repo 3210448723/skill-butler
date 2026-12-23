@@ -24,7 +24,7 @@ python ~/.skill-butler/butler/scripts/ledger_ops.py --json inspect-source "<候�
 
 当 `detected_kind` 为 `skill_suite`（仓库自带多技能与目录体系）时，优先建议用户采用**成套技能集（`suites/<suite-id>`）**整体纳管，保留其内聚工作流与共享引用目录（如 `shared-references/`）：
 
-- **套件主变体筛选（Suite Variant Filter）**：若探测报告显示 `has_parallel_variants: true`（例如仓库同时包含 `skills/`、`skills-codex/` 等多套面向不同宿主的平行同名目录），**严禁全量盲目导入**！必须提示用户指定**唯一激活入检索索引的主变体**（通常推荐 `skills`），其余平行变体由脚本自动留存至 `sources/<suite-id>/` 备查（亦可按需通过 `--agent-variant` 绑定给特定宿主）：
+- **套件主变体筛选（Suite Variant Filter）**：若探测报告显示 `has_parallel_variants: true`（例如仓库同时包含同级或嵌套的 `skills/`、`skills-codex/` 等多套面向不同宿主的平行同名目录），**严禁全量盲目导入**！必须提示用户指定**唯一激活入检索索引的主变体**（通常推荐 `skills`），其余平行变体由脚本自动留存至 `sources/<suite-id>/` 备查（亦可按需通过 `--agent-variant` 绑定给特定宿主）；若仓库顶层附带 `tools/`、`mcp-servers/` 等伴生运行时脚本，脚本会自动留存 `sources/<suite-id>/repo` 完整运行时树并推断核心流水线 `entrypoints`：
 
 ```bash
 # 先用 --dry-run 预览激活变体与留存备查变体
@@ -32,6 +32,8 @@ python ~/.skill-butler/butler/scripts/ledger_ops.py import-suite "<仓库路径>
   --suite "<suite-id>" --title "<名称>" --description "<定位>" \
   --variant "skills" --default-category "<L1/L2[/L3]>" --dry-run
 ```
+
+若该套件在宿主外部伴生目录（如 `~/.<tool>/repo`）依赖全局路径指针定位伴生脚本，导入后可执行 `butler_cli.py reconcile-pointers --dry-run` 巡检并一键对齐外部指针。
 
 ### 单技能暂存与四重冲突预检
 

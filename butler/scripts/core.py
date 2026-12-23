@@ -84,6 +84,18 @@ class ControlPlane:
             settings.get("repo_hosts")
             or ("github.com", "gitlab.com", "gitee.com", "codeberg.org", "bitbucket.org", "huggingface.co")
         )
+        self.external_pointer_scan_paths: tuple[str, ...] = tuple(
+            settings.get("external_pointer_scan_paths")
+            or (
+                "~/.agents/mcp.json",
+                "~/.cursor/mcp.json",
+                "~/.gemini/config/mcp_config.json",
+                "~/.claude/settings.json",
+                "~/.codex/config.toml",
+                "~/.bashrc",
+                "~/.zshrc",
+            )
+        )
         gov = settings.get("governance") or {}
         self.pinned_budget: int = int(gov.get("pinned_budget_recommendation", 5))
         self.fission_threshold: int = int(gov.get("fission_threshold", DEFAULT_FISSION_THRESHOLD))

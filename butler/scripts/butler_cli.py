@@ -48,6 +48,7 @@ SHORTCUTS: dict[str, tuple[str, str]] = {
     "generate-plan": ("migrate", "generate-plan"),
     "update-plan": ("migrate", "update-plan"),
     "organize": ("migrate", "organize"),
+    "reconcile-pointers": ("migrate", "reconcile-pointers"),
     "flatten": ("migrate", "flatten"),
     "rollback": ("migrate", "rollback"),
 }

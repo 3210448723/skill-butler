@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -16,9 +17,14 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CLI = REPO_ROOT / "butler" / "scripts" / "butler_cli.py"
 
 
-def run_butler(cp_root: Path, *args: str, expect_ok: bool = True) -> dict:
+def run_butler(cp_root: Path, *args: str, expect_ok: bool = True, extra_env: dict[str, str] | None = None) -> dict:
     cmd = [sys.executable, str(CLI), "--root", str(cp_root), "--json", *args]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    env = os.environ.copy()
+    # 默认隔离测试中的外部指针扫描路径，彻底避免读取宿主机真实配置文件
+    env.setdefault("SKILL_BUTLER_POINTER_PATHS", "")
+    if extra_env:
+        env.update(extra_env)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", env=env)
     if expect_ok and proc.returncode != 0:
         raise AssertionError(
             f"命令意外失败 (code={proc.returncode}): {' '.join(args)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
@@ -556,9 +562,11 @@ def test_group_f_meta_skill_budget_heading_discipline_and_trigger_evals() -> Non
     for md in md_targets:
         for ln in md.read_text(encoding="utf-8").splitlines():
             if ln.startswith("#"):
-                assert not re.match(r"^#+\s*([0-9]+[\.\、]|[一二三四五六七八九十]+[\.\、]|[A-Za-z][\.\)])", ln), (
-                    f"文档标题违反无前导序号红线: {md.name} -> {ln}"
-                )
+                assert not re.match(
+                    r"^#+\s*([0-9]+[\.\、:]|[一二三四五六七八九十]+[\.\、:]|[A-Za-z][\.\)]|第[一二三四五六七八九十0-9]+[步章节条]|Step\s*[0-9]+)",
+                    ln,
+                    re.IGNORECASE,
+                ), f"文档标题违反无前导序号红线: {md.name} -> {ln}"
 
     # 校验所有受版本控制文件（排除已被 .gitignore 忽略的 local.yaml）不含任何本机硬编码盘符路径
     leak_pattern = re.compile(r"([CD]:\\Users\\[A-Za-z0-9_.-]+|[CD]:/Users/[A-Za-z0-9_.-]+|file:///[A-Za-z]:/)", re.IGNORECASE)
@@ -580,6 +588,168 @@ def test_group_f_meta_skill_budget_heading_discipline_and_trigger_evals() -> Non
         assert _simulate_trigger_decision(case["prompt"], txt) is False, f"反例误触发: {case['id']} -> {case['prompt']}"
 
 
+def test_group_g_external_pointers_bilingual_taxonomy_and_entrypoints() -> None:
+    print("[测试组 G] 中英双语零样本三级分类精度、伴生运行时 sources/<suite>/repo 与外部指针全周期闭环...")
+    sys.path.insert(0, str(REPO_ROOT / "butler" / "scripts"))
+    from core import ControlPlane, Taxonomy, create_dir_link, read_link_target  # noqa: WPS433
+    from migrate_mgr import suggest_taxonomy_category  # noqa: WPS433
+
+    with tempfile.TemporaryDirectory(prefix="sb_reg_g_") as td:
+        base = Path(td)
+        cp_dir = base / "cp"
+        fake_home = base / "fake_home"
+        ag_agents = fake_home / ".agents" / "skills"
+        fake_home.mkdir(parents=True, exist_ok=True)
+
+        # 1. 验证英文第三方技能零样本三级分类精度（即使含 "model" / "workflow" 等高频干扰词也不误落入统计建模）
+        cp_obj = ControlPlane(cp_dir)
+        tax = Taxonomy.load(cp_obj)
+        en_cases = [
+            (
+                "ppt-deck-builder",
+                "Generate editable PowerPoint PPTX slide decks and conference presentations using layout models",
+                "communication/presentations/slide-decks",
+            ),
+            (
+                "latex-cv-tailor",
+                "Tailor academic curriculum vitae and resume for job description and ATS matching",
+                "career-education/career-recruiting/resume-engineering",
+            ),
+            (
+                "review-rebuttal-pro",
+                "Draft point-by-point author response and OpenReview rebuttal for peer review critiques",
+                "research/peer-review/rebuttal-resubmit",
+            ),
+            (
+                "formal-theorem-prover",
+                "Derive formal mathematical proof, lemma verification, and Lean4 theorem workflows",
+                "research/manuscript/formal-proofs",
+            ),
+            (
+                "patent-claims-drafter",
+                "Structure invention disclosure and draft independent patent claims and embodiments",
+                "business-ops/legal-ip/patent-drafting",
+            ),
+        ]
+        for sname, sdesc, expected_cat in en_cases:
+            got_cat = suggest_taxonomy_category(tax, sname, sdesc)
+            assert got_cat == expected_cat, f"英文技能分类偏差 ({sname}): 期望 {expected_cat}，实际 {got_cat}"
+
+        # 2. 构造带 tools/ 伴生脚本与自声明 $HOME/.novalab/repo 的多技能整仓，外加 4 类外部指针现场
+        run_butler(cp_dir, "init")
+        run_butler(cp_dir, "mount", "register-agent", "agents", str(ag_agents))
+
+        mono = ag_agents / "NovaLab-Research-Suite"
+        write_fake_git_config(mono, "https://github.com/novalab-org/NovaLab-Research-Suite.git")
+        (mono / "tools").mkdir(parents=True)
+        (mono / "tools" / "wiki_helper.py").write_text("print('helper ok')\n", encoding="utf-8")
+        skill_body = 'if [ -f "$HOME/.novalab/repo" ]; then NOVA_REPO=$(cat "$HOME/.novalab/repo"); fi\n'
+        make_skill(mono / "skills" / "research-pipeline", "research-pipeline", "End-to-end academic paper research pipeline", skill_body)
+        make_skill(mono / "skills" / "arxiv-fetcher", "arxiv-fetcher", "Search arXiv papers and bibtex citations", skill_body)
+
+        standalone = make_skill(
+            ag_agents / "mcp-sql-helper",
+            "mcp-sql-helper",
+            "PostgreSQL schema migration and SQL query plan tuning",
+            extra_files={"server.py": "print('mcp')\n"},
+        )
+
+        # (a) 已激活伴生目录 ~/.novalab 下的旧版 repo.txt + 指向整仓 tools/ 的外部目录联接
+        dot_nova = fake_home / ".novalab"
+        dot_nova.mkdir(parents=True)
+        repo_txt = dot_nova / "repo.txt"
+        orig_repo_txt_content = str(mono.resolve())
+        repo_txt.write_text(orig_repo_txt_content, encoding="utf-8")
+        ext_tools_link = dot_nova / "tools_link"
+        create_dir_link(mono / "tools", ext_tools_link)
+
+        # (b) 外部结构化 JSON 配置（mcp.json，含 JSON 转义路径）
+        mcp_json = fake_home / ".agents" / "mcp.json"
+        orig_mcp_payload = {
+            "mcpServers": {
+                "sql-helper": {
+                    "command": "python",
+                    "args": [str((standalone / "server.py").resolve())],
+                }
+            }
+        }
+        mcp_json.write_text(json.dumps(orig_mcp_payload, indent=2), encoding="utf-8")
+        orig_mcp_raw = mcp_json.read_bytes()
+
+        # (c) 宿主历史命令白名单（必须被识别为历史日志而绝不被改写！）
+        settings_local = fake_home / ".claude" / "settings.local.json"
+        settings_local.parent.mkdir(parents=True, exist_ok=True)
+        orig_settings_text = json.dumps({"allow": [f"Bash(mkdir -p {standalone.resolve()} && ls)"]}, indent=2)
+        settings_local.write_text(orig_settings_text, encoding="utf-8")
+
+        sandbox_env = {
+            "HOME": str(fake_home),
+            "USERPROFILE": str(fake_home),
+            "SKILL_BUTLER_POINTER_PATHS": os.pathsep.join([str(mcp_json), str(settings_local)]),
+        }
+
+        # 3. 验证 discover 自动自发现 ~/.novalab 并捕获 repo.txt、tools_link 与 mcp.json，同时忽略 settings.local.json
+        inv = run_butler(cp_dir, "discover", "--full", extra_env=sandbox_env)
+        assert inv["summary"]["external_pointers_count"] == 3, f"外部指针识别数不符: {inv['external_pointers']}"
+        assert len(inv["external_pointers"]["ignored_history_mentions"]) == 1
+
+        # 4. 生成计划并执行 --rename-suite novalab-research-suite=novalab，验证外部指针目标路径自动跟随重算！
+        plan_p = base / "plan_g.json"
+        run_butler(cp_dir, "generate-plan", "--out", str(plan_p), extra_env=sandbox_env)
+        run_butler(
+            cp_dir,
+            "update-plan",
+            "--plan",
+            str(plan_p),
+            "--rename-suite",
+            "novalab-research-suite=novalab",
+            extra_env=sandbox_env,
+        )
+
+        # dry-run 零改动校验
+        dry = run_butler(cp_dir, "organize", "--plan", str(plan_p), "--dry-run", extra_env=sandbox_env)
+        assert dry["external_pointers_to_update_count"] == 3
+        assert repo_txt.read_text(encoding="utf-8") == orig_repo_txt_content
+
+        # 正式执行 organize --confirm
+        org = run_butler(cp_dir, "organize", "--plan", str(plan_p), "--confirm", extra_env=sandbox_env)
+        assert org["status"] == "organized"
+        expected_sources_repo = (cp_dir / "sources" / "novalab" / "repo").resolve()
+        assert (expected_sources_repo / "tools" / "wiki_helper.py").is_file()
+
+        # 验证 repo.txt 已更新、缺失的标准伴生指针 ~/.novalab/repo 已补齐、tools_link 已重连、mcp.json 合法更新、settings.local.json 分毫未动
+        assert Path(repo_txt.read_text(encoding="utf-8").strip()).resolve() == expected_sources_repo
+        companion_repo_file = dot_nova / "repo"
+        assert companion_repo_file.is_file()
+        assert Path(companion_repo_file.read_text(encoding="utf-8").strip()).resolve() == expected_sources_repo
+        assert read_link_target(ext_tools_link) == (expected_sources_repo / "tools").resolve()
+        updated_mcp = json.loads(mcp_json.read_text(encoding="utf-8"))
+        assert Path(updated_mcp["mcpServers"]["sql-helper"]["args"][0]).is_file()
+        assert str(cp_dir.resolve()).lower() in updated_mcp["mcpServers"]["sql-helper"]["args"][0].lower()
+        assert settings_local.read_text(encoding="utf-8") == orig_settings_text
+
+        # 验证套件核心流水线入口 research-pipeline 已自动推断写入台账与 INDEX.md
+        reg_data = json.loads((cp_dir / "ledger" / "registry.json").read_text(encoding="utf-8"))
+        assert reg_data["suites"]["novalab"]["entrypoints"] == ["research-pipeline"]
+        assert "`research-pipeline`" in (cp_dir / "ledger" / "INDEX.md").read_text(encoding="utf-8")
+
+        # 5. 验证独立 reconcile-pointers 在外部指针再次被外部安装器写回旧路径时能精准检测并一键修复
+        repo_txt.write_text(orig_repo_txt_content, encoding="utf-8")
+        rec_dry = run_butler(cp_dir, "reconcile-pointers", "--dry-run", extra_env=sandbox_env)
+        assert len(rec_dry["active_pointers_to_update"]) == 1
+        rec_apply = run_butler(cp_dir, "reconcile-pointers", "--confirm", extra_env=sandbox_env)
+        assert rec_apply["status"] == "pointers_reconciled"
+        assert Path(repo_txt.read_text(encoding="utf-8").strip()).resolve() == expected_sources_repo
+
+        # 6. 验证事务级回滚（rollback）将平铺目录、repo.txt、mcp.json、tools_link 全部字节级还原并清理新建的 companion repo 文件
+        rb = run_butler(cp_dir, "rollback", "--tx", "latest", "--confirm", extra_env=sandbox_env)
+        assert rb["status"] == "rolled_back"
+        assert repo_txt.read_text(encoding="utf-8") == orig_repo_txt_content
+        assert not companion_repo_file.exists()
+        assert mcp_json.read_bytes() == orig_mcp_raw
+        assert read_link_target(ext_tools_link) == (mono / "tools").resolve()
+
+
 def main() -> None:
     test_group_a_taxonomy_fission_routing_and_diy()
     test_group_b_suite_variant_filter_and_host_builtin_readonly()
@@ -587,8 +757,9 @@ def main() -> None:
     test_group_d_destructive_dry_run_and_confirmation_gates()
     test_group_e_discover_provenance_clustering_and_bidirectional_conversion()
     test_group_f_meta_skill_budget_heading_discipline_and_trigger_evals()
+    test_group_g_external_pointers_bilingual_taxonomy_and_entrypoints()
     print("\n======================================================================")
-    print("[全量回归通过] Skill Butler v1.0 六大核心测试组全部 100% 验证通过！")
+    print("[全量回归通过] Skill Butler 七大核心测试组全部 100% 验证通过！")
     print("======================================================================")
 
 

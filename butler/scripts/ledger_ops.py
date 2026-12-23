@@ -69,6 +69,27 @@ def copy_clean_skill_tree(src: Path, dst: Path) -> None:
     )
 
 
+def infer_suite_entrypoints(skill_ids: list[str]) -> list[str]:
+    """基于总控/流水线命名模式自动推断套件推荐入口技能（当未显式指定 entrypoints 时自动兜底，最多取 5 项）。"""
+    ranked: list[tuple[int, str]] = []
+    for sid in sorted(set(skill_ids)):
+        low = sid.lower()
+        if low.endswith("-pipeline") or low == "pipeline":
+            ranked.append((0, sid))
+        elif low.endswith(("-orchestrator", "-router", "-hub", "-workflow")):
+            ranked.append((1, sid))
+    ranked.sort()
+    return [sid for _, sid in ranked[:5]]
+
+
+def suite_has_companion_runtime(src: Path) -> bool:
+    """检测多技能仓库顶层是否附带供外部指针或子脚本调用的伴生运行时目录（如 tools/、mcp-servers/、scripts/）。"""
+    for sub_name in ("tools", "mcp-servers", "scripts", "bin"):
+        if (src / sub_name).is_dir():
+            return True
+    return False
+
+
 def analyze_conflicts_and_similarity(
     cp: ControlPlane,
     reg: dict[str, Any],
@@ -511,17 +532,20 @@ def cmd_register_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
     entrypoints = [x.strip() for x in (args.entrypoints or "").split(",") if x.strip()]
     prev = reg["suites"].get(suite_id, {})
     reg["suites"][suite_id] = {
+        **prev,
         "title": args.title or prev.get("title") or suite_id,
-        "source_type": args.source_type,
+        "source_type": args.source_type or prev.get("source_type") or "external_git",
         "source_ref": args.source_ref or prev.get("source_ref") or suite_id,
-        "description": args.description,
+        "description": args.description or prev.get("description") or "",
         "vault_root": cp.to_logical_path(suite_root),
         "primary_variant": prev.get("primary_variant", "default"),
+        "unindexed_variants": prev.get("unindexed_variants", []),
         "agent_variants": prev.get("agent_variants", {}),
         "sources_backup_path": prev.get("sources_backup_path"),
+        "canonical_repo_path": prev.get("canonical_repo_path"),
         "shared_dirs": shared_names,
-        "entrypoints": entrypoints,
-        "preserve_native_taxonomy": True,
+        "entrypoints": entrypoints or prev.get("entrypoints", []),
+        "preserve_native_taxonomy": prev.get("preserve_native_taxonomy", True),
         "installed_at": prev.get("installed_at") or utc_now_iso(),
     }
     atomic_write_json(cp.registry_path, reg)
@@ -607,8 +631,16 @@ def cmd_import_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
     suite_root.mkdir(parents=True, exist_ok=True)
     suite_sources_dir = cp.sources_dir / suite_id
 
-    # 将未被选为主干的其他宿主变体目录存入 sources/<suite_id>/ 备查，绝不污染 catalog.json
+    # 将未被选为主干的其他宿主变体目录存入 sources/<suite_id>/ 备查，绝不污染 catalog.json；
+    # 若该套件同时附带 tools/、mcp-servers/ 等伴生运行时目录，同步留存完整规范仓树至 sources/<suite_id>/repo 供外部指针调用
     saved_agent_variants: dict[str, str] = {}
+    canonical_repo_logical: str | None = None
+    if suite_has_companion_runtime(src):
+        suite_repo_dst = suite_sources_dir / "repo"
+        suite_sources_dir.mkdir(parents=True, exist_ok=True)
+        copy_clean_skill_tree(src, suite_repo_dst)
+        canonical_repo_logical = cp.to_logical_path(suite_repo_dst)
+
     if other_variants:
         suite_sources_dir.mkdir(parents=True, exist_ok=True)
         for vr in other_variants:
@@ -640,6 +672,7 @@ def cmd_import_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
             if sh_path.name not in shared_names:
                 shared_names.append(sh_path.name)
 
+    explicit_eps = [x.strip() for x in (args.entrypoints or "").split(",") if x.strip()]
     now = utc_now_iso()
     reg["suites"][suite_id] = {
         "title": args.title or suite_id,
@@ -650,9 +683,10 @@ def cmd_import_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
         "primary_variant": chosen_variant,
         "unindexed_variants": other_variants,
         "agent_variants": saved_agent_variants,
-        "sources_backup_path": cp.to_logical_path(suite_sources_dir) if other_variants else None,
+        "sources_backup_path": cp.to_logical_path(suite_sources_dir) if (other_variants or canonical_repo_logical) else None,
+        "canonical_repo_path": canonical_repo_logical,
         "shared_dirs": shared_names,
-        "entrypoints": [x.strip() for x in (args.entrypoints or "").split(",") if x.strip()],
+        "entrypoints": explicit_eps,
         "preserve_native_taxonomy": True,
         "installed_at": now,
     }
@@ -704,6 +738,9 @@ def cmd_import_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
             "last_used_at": None,
         }
         imported_ids.append(final_id)
+
+    if not reg["suites"][suite_id]["entrypoints"]:
+        reg["suites"][suite_id]["entrypoints"] = infer_suite_entrypoints(imported_ids)
 
     atomic_write_json(cp.registry_path, reg)
     rebuild_derived_views(cp)
@@ -1035,6 +1072,7 @@ def rebuild_derived_views(cp: ControlPlane) -> dict[str, Any]:
     # 生成 Tier 2 成套技能集局部视图 ledger/views/suite--<suite_id>.md
     for suite_id, suite_meta in sorted(reg["suites"].items()):
         s_items = by_suite.get(suite_id, [])
+        disp_eps = suite_meta.get("entrypoints") or infer_suite_entrypoints([sid for sid, _ in s_items])
         lines = [
             f"# 成套技能集视图：{suite_meta.get('title', suite_id)}（suite:{suite_id}）",
             "",
@@ -1045,10 +1083,12 @@ def rebuild_derived_views(cp: ControlPlane) -> dict[str, Any]:
                 if suite_meta.get("unindexed_variants")
                 else ""
             ),
-            f"- **推荐入口技能**：{', '.join(f'`{e}`' for e in suite_meta.get('entrypoints', [])) or '无特定总入口'}",
+            f"- **推荐入口技能**：{', '.join(f'`{e}`' for e in disp_eps) or '无特定总入口'}",
             f"- **共享资源目录**：{', '.join(f'`{s}`' for s in suite_meta.get('shared_dirs', [])) or '无'}",
-            "",
         ]
+        if suite_meta.get("canonical_repo_path"):
+            lines.append(f"- **伴生运行时根路径**：`{suite_meta['canonical_repo_path']}`")
+        lines.append("")
         by_subcat: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         for sid, entry in s_items:
             cat_parts = [p for p in (entry.get("category") or "").split("/") if p]
@@ -1103,9 +1143,11 @@ def rebuild_derived_views(cp: ControlPlane) -> dict[str, Any]:
             ]
         )
         for suite_id, smeta in sorted(reg["suites"].items()):
-            cnt = len(by_suite.get(suite_id, []))
+            s_members = by_suite.get(suite_id, [])
+            cnt = len(s_members)
             pvar = smeta.get("primary_variant", "default")
-            eps = ", ".join(f"`{e}`" for e in smeta.get("entrypoints", [])) or "-"
+            disp_eps = smeta.get("entrypoints") or infer_suite_entrypoints([sid for sid, _ in s_members])
+            eps = ", ".join(f"`{e}`" for e in disp_eps) or "-"
             desc = (smeta.get("description") or "").replace("|", "\\|")
             idx_lines.append(
                 f"| `suite:{suite_id}` | `{pvar}` | {cnt} | {eps} | {desc} | `ledger/views/suite--{suite_id}.md` |"

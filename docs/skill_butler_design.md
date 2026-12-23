@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | **文档标识** | RFC-001 / Skill-Butler-Architecture |
-| **版本与状态** | v2.4（涵盖多级分类裂变、套件主变体筛选、宿主原生只读保护、存量扁平双向互转与分层脱敏配置） |
+| **版本与状态** | v2.5（涵盖双语三级分类裂变、套件主变体与伴生运行时留存、外部路径指针闭环治理、宿主原生只读保护与存量扁平双向互转） |
 | **核心定位** | 本地 Agent Skill 生态的**代理（Proxy）、管家（Butler）与控制面（Control Plane）** |
 | **兼容范围** | 遵循 Agent Skills 开放规范的主流 Agent（Claude Code、Codex、Cursor、Antigravity、OpenCode 等） |
 
@@ -58,10 +58,21 @@ Skill Butler 严格遵守以下六条不可违背的系统不变量：
   - 直接 `.git/config` 远程 `origin` 解析（含 worktree `gitdir` 兼容）；
   - 软链/NTFS Junction 真实目标向上回溯父级 `.git` 仓库；
   - 与本地同目录或关联克隆的多技能整仓（Monorepo）子技能目录哈希及路径匹配（同时自动检测平铺副本是否相对原仓发生本地魔改漂移）；
-  - 包管理与溯源清单解析（`*provenance*.json`、`.skill-lock.json`、`package.json`、`plugin.json`）；
-  - 文档内自指仓库 URL 相关性评分器（要求仓库名与技能名或核心词干精准匹配，自动剔除正文中提及的无关第三方依赖库链接）；
-  - 可选在线检索钩子（`--probe-remote` 按需调用 GitHub 公开仓库搜索 API 提供候选），以及读取本地私有 `local.yaml` 中的 `custom_repo_mappings`。
+- **包管理与溯源清单解析**（`*provenance*.json`、`.skill-lock.json`、`package.json`、`plugin.json`）；
+  - **文档内自指仓库 URL 相关性评分器**（要求仓库名与技能名或核心词干精准匹配，自动剔除正文中提及的无关第三方依赖库链接）；
+  - **可选在线检索与防张冠李戴校验**（`--probe-remote` 按需调用 GitHub 公开仓库搜索 API，并自动比对远程描述/语种与本地技能的一致性：仅名字撞车但描述无交集的候选显式标记为 `candidate_remote_unverified`，防止同名异义仓库被盲目自动绑定），以及读取本地私有 `local.yaml` 中的 `custom_repo_mappings`。
 - **本机自研/个人定制技能（`local_authored`）**：无外部公开仓库证据且具备本地脚手架特征（如 `agents/openai.yaml`）的个人资产。
+
+### 外部路径指针与伴生运行时治理（External Pointer & Companion Runtime Governance）
+
+真实生态中的复杂技能与多技能套件并非孤立存在，常见两类外部路径耦合：
+- **套件伴生工具全局指针**：如多技能科研/工程套件在 `$HOME/.<tool>/repo` 或 `$HOME/.<tool>/repo.txt` 中记录原克隆仓根目录，以在运行时跨目录寻址 `$REPO_ROOT/tools/*.py` 或 `$REPO_ROOT/skills/<name>/scripts/*`。
+- **宿主外围配置文件与外部软链**：如 `mcp.json`、`config.toml`、`settings.json`、Shell 启动脚本或外部目录联接指向了原平铺目录中的脚本路径。
+
+为避免技能迁入隔离控制面后导致外部指针悬空断裂，引擎内置全生命周期指针治理机制：
+- **配置可扩展 + 技能自声明零硬编码发现**：一方面扫描 `butler.default.yaml` / `local.yaml` 中配置的 `external_pointer_scan_paths`（自动跳过 `.env` 密钥文件并过滤历史 Shell 权限白名单日志）；另一方面直接解析受管技能文档与脚本中引用的 `$HOME/.<tool>` / `~/.<tool>` 伴生隐藏目录及标准指针文件名，无需在源码中硬编码任何特定第三方套件名称。
+- **伴生运行时树稳定留存（`sources/<suite-id>/repo`）**：当吸收或导入带有伴生工具（如 `tools/`、`mcp-servers/`）的多技能整仓时，除激活主变体入 `vault/suites/<suite-id>/` 外，自动在 `sources/<suite-id>/repo` 留存完整纯净运行时目录树，为外部指针提供永久稳定的规范寻址根路径。
+- **事务级重写、独立校准与字节级回滚**：`organize` 在移动平铺目录的同时，按原文件格式（自动适配 Windows 反斜杠、JSON 双反斜杠转义、POSIX 正斜杠及外部目录联接）原子更新外部指针，并将原指针文件字节级备份入 `backups/<tx-id>/pointers/`；执行 `rollback` 时连同外部指针 100% 原样恢复；已组织化环境可随时通过 `reconcile-pointers` 独立巡检与修复外部指针。
 
 ### 同源集合与协同关联四维聚类
 
@@ -131,10 +142,10 @@ Skill Butler 严格遵守以下六条不可违背的系统不变量：
 │   ├── _shared/                       # 跨分类公共只读共享资产池
 │   ├── suites/<suite-id>/             # 成套技能集专区（激活主变体 + 共享目录联接）
 │   └── <L1>/<L2>[/<L3>...]/<id>/      # 规范多级归档目录
-├── sources/<suite-id>/                # 留存未激活的其他宿主变体目录备查
+├── sources/<suite-id>/                # 留存规范伴生运行时树 (repo/) 与未激活的其他宿主变体目录备查
 ├── patches/<skill-id>/                # base.snapshot 干净上游快照 + local.patch 补丁
 ├── archive/<skill-id>/                # 软删除停用区（无损可恢复）
-├── backups/tx-<timestamp>/            # 扁平 -> 组织化迁移事务原始备份包（支持一键字节级回滚）
+├── backups/tx-<timestamp>/            # 扁平 -> 组织化迁移事务原始备份包（含 entries/ 与 pointers/，支持一键字节级回滚）
 └── butler/
     ├── SKILL.md                       # 极简常驻总入口（严格 < 300 Tokens）
     ├── config/                        # taxonomy.yaml / butler.default.yaml / local.example.yaml
@@ -148,7 +159,7 @@ Skill Butler 严格遵守以下六条不可违背的系统不变量：
 | 脚本模块 | 核心子命令 | 关键职责与安全门禁 |
 | :--- | :--- | :--- |
 | `butler_cli.py` | `ledger` / `mount` / `diff` / `migrate` 及高频快捷命令 | 统一命令行路由总入口，透传 `--root` 与 `--json` |
-| `migrate_mgr.py` | `discover` / `generate-plan` / `organize` / `flatten` / `rollback` | 存量扁平技能盘点（区分宿主原生/第三方/自研）、公开仓库 URL 溯源、同源套件与关联家族聚类、扁平 $\leftrightarrow$ 组织化双向无损互转及事务回滚（强制 `--dry-run --confirm` 门禁） |
+| `migrate_mgr.py` | `discover` / `generate-plan` / `update-plan` / `organize` / `reconcile-pointers` / `flatten` / `rollback` | 存量扁平技能盘点、公开仓库 URL 溯源与远程候选防误绑校验、外部路径指针自发现与事务级同步更新/回滚、同源套件与关联家族聚类、扁平 $\leftrightarrow$ 组织化双向无损互转（强制 `--dry-run --confirm` 门禁） |
 | `ledger_ops.py` | `init` / `add-category` / `reclassify` / `inspect-source` / `register-suite` / `import-suite` / `stage` / `commit` / `abort` / `rebuild` / `browse` / `search` / `record-use` / `check-drift` / `audit` / `archive` / `restore` / `purge` | 多级分类校验与 30+ 动态裂变、Suite Variant Filter 过滤入库、同簇多路线必问标记、双轨冷热审计及 `purge --dry-run --confirm` 门禁 |
 | `mount_mgr.py` | `register-agent` / `mount-butler` / `pin` / `unpin` / `diy` / `sync-mounts` / `mount-shared` / `status` | 全局共享常驻同步、单 Agent DIY 增减与套件变体绑定、Windows Symlink/Junction 自适应、宿主 `.system / builtin` 原生只读防遮蔽 |
 | `diff_engine.py` | `snapshot` / `gen-patch` / `record-mod` / `stage-update` / `three-way` / `apply-update` | 原始基准幂等快照保护、手工漂移追认、未追认漂移更新阻断、非冲突草稿预合并（`--prepare-draft`）、四选一裁决及覆盖 `--dry-run --confirm` 门禁 |

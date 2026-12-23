@@ -27,8 +27,9 @@
 ## 核心特性
 
 - **极简常驻与四层渐进式披露**：Agent 扫描区默认仅挂载 `skill-butler`（实测 `< 300` Tokens）及极少数常驻技能；其余技能按“常驻层 $\to$ 二级汇聚与套件骨架层（`INDEX.md`）$\to$ 三级+局部消歧层（`views/*.md` / `browse`）$\to$ 技能正文层”按需加载。
-- **十大领域预设三级分类与 30+ 动态裂变**：内置正交、领域中立的通用三级分类树（[taxonomy.yaml](./butler/config/taxonomy.yaml)），支持命令行 `add-category` 动态扩展子类；单节点直属技能达 `30+` 时自动输出标签聚类裂变建议，并支持 `reclassify` 无损下沉（自动重连挂载软链）。
-- **成套技能集一等公民与主变体筛选（Suite Variant Filter）**：多技能仓库优先以 `vault/suites/<suite-id>/` 整体纳管并自动联接 `shared-references` 等共享目录；集合重叠检测算法自动识别平行多宿主变体目录，仅激活一套主变体进入检索索引，其余变体归存 `sources/` 备查。
+- **十大领域中英双语预设三级分类与 30+ 动态裂变**：内置正交、领域中立的中英双语三级分类树（[taxonomy.yaml](./butler/config/taxonomy.yaml)），确保中英文第三方公开技能均能获得高精度零样本归类建议；支持命令行 `add-category` 动态扩展子类；单节点直属技能达 `30+` 时自动输出标签聚类裂变建议，并支持 `reclassify` 无损下沉（自动重连挂载软链）。
+- **成套技能集一等公民、伴生运行时与主变体筛选（Suite Variant Filter）**：多技能仓库优先以 `vault/suites/<suite-id>/` 整体纳管，自动推断核心流水线 `entrypoints` 并联接 `shared-references` 等共享目录；附带 `tools/`、`mcp-servers/` 等伴生脚本的整仓自动留存 `sources/<suite-id>/repo/` 规范运行时树；集合重叠检测算法自动识别同级或嵌套平行宿主变体，仅激活一套主变体进入检索索引，其余变体归存 `sources/` 备查。
+- **外部路径指针与外围配置闭环治理**：自动扫描宿主外围配置（如 `mcp.json`、`config.toml`）并零硬编码自发现技能声明的伴生隐藏目录（如 `~/.<tool>/repo`、`repo.txt` 及外部软链），在 `organize` 与 `reconcile-pointers` 时事务级同步更新旧路径指针，`rollback` 时字节级原样还原，彻底杜绝迁移后伴生脚本寻址断裂。
 - **双轨常驻 + 跨端共享与单宿主 DIY**：严格区分贯穿全流程的横切守卫技能（`always_on`，豁免冷门降级审计）与阶段高频工具（`pinned`）；默认多 Agent 共享全局常驻集，同时各 Agent 可通过 `diy` 独立增删挂载或绑定专属套件变体。
 - **宿主内置原生技能只读防遮蔽**：自动识别宿主 `.system/`、`builtin/skills/` 等原生调优技能，永久只读保留并严厉拦截同名外部软链遮蔽。
 - **相似技能簇一句话必问与推荐**：当同名或相似技能簇存在多条活跃路线时，强制先用一句话展示各自的适用边界（`routing_hint`）并给出推荐理由请用户选择，严禁静默瞎猜或将多份正文同时塞入上下文。
@@ -121,11 +122,15 @@ python butler/scripts/butler_cli.py discover --out migration_inventory.json
 # 生成可人工审阅与微调的转换蓝图
 python butler/scripts/butler_cli.py generate-plan --out migration_plan.json
 
-# 正向转换（扁平 -> 组织化）：先预览受影响路径，确认无误后执行（原件自动存入 backups/ 事务包）
+# 正向转换（扁平 -> 组织化）：先预览受影响路径与外部路径指针同步清单，确认无误后执行（原件自动存入 backups/ 事务包）
 python butler/scripts/butler_cli.py organize --plan migration_plan.json --dry-run
 python butler/scripts/butler_cli.py organize --plan migration_plan.json --confirm
 
-# 逆向转换方式一：事务级一键原样回滚至迁移前现场
+# 已组织化环境随时独立巡检并修复外部伴生路径指针（如 ~/.<tool>/repo、mcp.json 等）
+python butler/scripts/butler_cli.py reconcile-pointers --dry-run
+python butler/scripts/butler_cli.py reconcile-pointers --confirm
+
+# 逆向转换方式一：事务级一键原样回滚至迁移前现场（连同外部路径指针文件字节级还原）
 python butler/scripts/butler_cli.py rollback --tx latest --dry-run
 python butler/scripts/butler_cli.py rollback --tx latest --confirm
 
@@ -181,7 +186,7 @@ python butler/scripts/butler_cli.py apply-update vllm-deploy --strategy merged -
 │   └── skill_butler_design.md         # 完整架构设计规范文档 (RFC-001)
 ├── tests/
 │   ├── sandbox_phase1_verify.py       # 核心底座与最小闭环沙箱测试
-│   └── test_full_regression.py        # 六大核心测试组全量自动化回归套件
+│   └── test_full_regression.py        # 七大核心测试组全量自动化回归套件
 ├── PROJECT_STATE.md                   # 项目状态与关键架构决策记录
 ├── ROADMAP.md                         # 开发进展与版本演进路线图
 ├── requirements.txt                   # 运行与测试依赖清单

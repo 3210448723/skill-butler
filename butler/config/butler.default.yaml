@@ -46,6 +46,16 @@ repo_hosts:
   - "bitbucket.org"
   - "huggingface.co"
 
+# 外部指针与宿主配置文件默认巡检清单（迁移/互转时结合技能自声明的 ~/.<tool> 伴生目录自动检测并同步旧路径指针）
+external_pointer_scan_paths:
+  - "~/.agents/mcp.json"
+  - "~/.cursor/mcp.json"
+  - "~/.gemini/config/mcp_config.json"
+  - "~/.claude/settings.json"
+  - "~/.codex/config.toml"
+  - "~/.bashrc"
+  - "~/.zshrc"
+
 # 分类治理与冷热审计参数
 governance:
   pinned_budget_recommendation: 5

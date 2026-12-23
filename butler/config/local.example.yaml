@@ -28,3 +28,8 @@
 # 可选：个人私有仓库或无元数据存量技能的自定义溯源链接映射（避免在代码中硬编码任何个人仓库）
 # custom_repo_mappings:
 #   my-internal-skill: "https://github.com/your-handle/my-internal-skill"
+
+# 可选：追加本机特有的外部路径指针文件或伴生工具配置目录（organize / reconcile-pointers 时自动巡检并同步路径）
+# external_pointer_scan_paths:
+#   - "~/.agents/mcp.json"
+#   - "~/.my-suite-helper"
