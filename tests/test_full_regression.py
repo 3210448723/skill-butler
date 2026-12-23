@@ -460,9 +460,20 @@ def test_group_e_discover_provenance_clustering_and_bidirectional_conversion() -
         assert by_folder["my-resume-builder"]["origin_kind"] == "local_authored"
         assert ["my-mock-interviewer", "my-resume-builder"] in inv["related_skill_families"]
 
-        # 验证正向转换（扁平化 -> 组织化）：先生成计划 -> dry-run -> confirm
+        # 验证正向转换（扁平化 -> 组织化）：生成计划 -> update-plan 确定性校准 -> dry-run -> confirm
         plan_path = base / "plan.json"
         run_butler(cp, "generate-plan", "--out", str(plan_path))
+        upd = run_butler(
+            cp,
+            "update-plan",
+            "--plan",
+            str(plan_path),
+            "--set-category",
+            "smart-linter=engineering/quality-testing/review-refactoring",
+            "--set-cluster",
+            "my-resume-builder=career-pack|primary|用于定制撰写岗位简历",
+        )
+        assert upd["status"] == "plan_updated"
         run_butler(cp, "organize", "--plan", str(plan_path), "--dry-run")
         assert (ag_agents / "alpha-lit" / "SKILL.md").is_file(), "dry-run 不得改动任何原文件"
         run_butler(cp, "organize", "--plan", str(plan_path), expect_ok=False)

@@ -46,6 +46,7 @@ SHORTCUTS: dict[str, tuple[str, str]] = {
     "apply-update": ("diff", "apply-update"),
     "discover": ("migrate", "discover"),
     "generate-plan": ("migrate", "generate-plan"),
+    "update-plan": ("migrate", "update-plan"),
     "organize": ("migrate", "organize"),
     "flatten": ("migrate", "flatten"),
     "rollback": ("migrate", "rollback"),

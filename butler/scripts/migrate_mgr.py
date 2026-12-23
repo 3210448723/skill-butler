@@ -513,6 +513,60 @@ def discover_host_inventory(cp: ControlPlane, agent_csv: str | None = None, prob
         if len(comp) >= 2:
             related_families.append(sorted(comp))
 
+    # 自动识别自带废弃声明（DEPRECATED / superseded by）的存量技能，以及跨来源高相似度候选簇
+    deprecated_candidates: list[dict[str, str | None]] = []
+    unique_by_name: dict[str, dict[str, Any]] = {}
+    for item in flat_skills:
+        unique_by_name.setdefault(item["canonical_name"], item)
+        desc = item["description"]
+        if re.search(r"\bDEPRECATED\b|已弃用|已废弃|superseded by", desc, re.IGNORECASE):
+            m_sup = re.search(r"superseded by\s+[/`$]?([a-z0-9][a-z0-9_-]*)", desc, re.IGNORECASE)
+            deprecated_candidates.append(
+                {
+                    "canonical_name": item["canonical_name"],
+                    "superseded_by": m_sup.group(1) if m_sup else None,
+                    "description": desc,
+                }
+            )
+
+    sim_adj: dict[str, set[str]] = {}
+    u_names = sorted(unique_by_name.keys())
+    u_tokens = {
+        n: tokenize_terms(f"{n} {unique_by_name[n]['description']}") - GENERIC_STEM_NOISE for n in u_names
+    }
+    for i in range(len(u_names)):
+        for j in range(i + 1, len(u_names)):
+            a, b = u_names[i], u_names[j]
+            ta, tb = u_tokens[a], u_tokens[b]
+            # 若不在同一个公开仓库内，但词干或功能高度重合，归入跨源相似候选簇供对齐 routing_hint
+            same_repo = bool(unique_by_name[a]["repo_url"] and unique_by_name[a]["repo_url"] == unique_by_name[b]["repo_url"])
+            if same_repo or not ta or not tb:
+                continue
+            jacc = len(ta & tb) / len(ta | tb)
+            a_stems = set(a.split("-")) - GENERIC_STEM_NOISE
+            b_stems = set(b.split("-")) - GENERIC_STEM_NOISE
+            if jacc >= cp.similarity_warn_threshold or (a_stems and b_stems and len(a_stems & b_stems) >= 2):
+                sim_adj.setdefault(a, set()).add(b)
+                sim_adj.setdefault(b, set()).add(a)
+
+    sim_visited: set[str] = set()
+    similarity_clusters: list[list[str]] = []
+    for n in sorted(sim_adj.keys()):
+        if n in sim_visited:
+            continue
+        grp: list[str] = []
+        q = [n]
+        sim_visited.add(n)
+        while q:
+            cur = q.pop(0)
+            grp.append(cur)
+            for nxt in sorted(sim_adj.get(cur, [])):
+                if nxt not in sim_visited:
+                    sim_visited.add(nxt)
+                    q.append(nxt)
+        if len(grp) >= 2:
+            similarity_clusters.append(sorted(grp))
+
     return {
         "scanned_agents": {k: str(v) for k, v in targets.items()},
         "summary": {
@@ -527,6 +581,8 @@ def discover_host_inventory(cp: ControlPlane, agent_csv: str | None = None, prob
             "nested_cloned_suite_repos_count": len(nested_suite_repos),
             "co_repo_flattened_clusters_count": len(co_repo_suites),
             "cross_agent_duplicates_count": len(cross_agent_duplicates),
+            "deprecated_candidates_count": len(deprecated_candidates),
+            "cross_source_similarity_clusters_count": len(similarity_clusters),
         },
         "host_builtins_readonly": host_builtins,
         "butler_mounted": butler_mounted,
@@ -535,6 +591,8 @@ def discover_host_inventory(cp: ControlPlane, agent_csv: str | None = None, prob
         "co_repo_suite_clusters": co_repo_suites,
         "shared_asset_dependency_clusters": by_shared_asset_clusters,
         "related_skill_families": related_families,
+        "cross_source_similarity_clusters": similarity_clusters,
+        "deprecated_candidates": deprecated_candidates,
         "cross_skill_reference_edges": cross_mentions,
         "cross_agent_duplicates": cross_agent_duplicates,
         "flat_skills": flat_skills,
@@ -715,6 +773,130 @@ def cmd_discover(cp: ControlPlane, args: argparse.Namespace) -> None:
     emit_output(inv if args.full else {k: v for k, v in inv.items() if k != "flat_skills"}, args.json)
 
 
+def cmd_update_plan(cp: ControlPlane, args: argparse.Namespace) -> None:
+    """确定性修订迁移计划 JSON（分类校准、常驻设定、仓库链接补录、相似簇消歧标注、自研家族组套），杜绝 LLM 手拼 JSON。"""
+    plan_file = Path(args.plan).expanduser().resolve()
+    plan = load_json(plan_file)
+    taxonomy = Taxonomy.load(cp)
+
+    standalone_by_id: dict[str, dict[str, Any]] = {s["skill_id"]: s for s in plan.get("standalone_skills", [])}
+    suites_by_id: dict[str, dict[str, Any]] = {s["suite_id"]: s for s in plan.get("suites", [])}
+    changes: list[str] = []
+
+    def _find_skill_target(sid: str) -> dict[str, Any]:
+        if sid in standalone_by_id:
+            return standalone_by_id[sid]
+        for st in suites_by_id.values():
+            for fitem in st.get("flattened_dirs_to_absorb", []):
+                if fitem["folder_name"] == sid:
+                    return fitem
+        raise KeyError(f"在迁移计划中未找到技能 '{sid}'")
+
+    for expr in args.set_category or []:
+        sid, cat = [x.strip() for x in expr.split("=", 1)]
+        valid_cat = "/".join(taxonomy.validate(cat))
+        tgt = _find_skill_target(sid)
+        if "category" in tgt:
+            tgt["category"] = valid_cat
+        else:
+            tgt["suggested_category"] = valid_cat
+        changes.append(f"category:{sid}->{valid_cat}")
+
+    for expr in args.set_residency or []:
+        sid, rest = [x.strip() for x in expr.split("=", 1)]
+        mode, _, reason = rest.partition(":")
+        if mode not in ("on_demand", "pinned", "always_on"):
+            raise ValueError(f"非法驻留模式: {mode}")
+        if mode == "always_on" and not reason.strip():
+            raise ValueError(f"将 '{sid}' 设为 always_on 时必须以 'always_on:<理由>' 格式提供常驻理由。")
+        tgt = _find_skill_target(sid)
+        tgt["residency"] = mode
+        tgt["residency_reason"] = reason.strip()
+        changes.append(f"residency:{sid}->{mode}")
+
+    for expr in args.set_repo or []:
+        sid, val = [x.strip() for x in expr.split("=", 1)]
+        tgt = _find_skill_target(sid)
+        if val == "local_authored":
+            tgt["source_type"] = "local_authored"
+            tgt["source_ref"] = sid
+        else:
+            tgt["source_type"] = "external_git"
+            tgt["source_ref"] = val
+        changes.append(f"repo:{sid}->{val}")
+
+    for expr in args.set_cluster or []:
+        sid, spec = [x.strip() for x in expr.split("=", 1)]
+        parts = [p.strip() for p in spec.split("|")]
+        if len(parts) < 3:
+            raise ValueError("--set-cluster 格式须为 '<skill_id>=<group>|<primary|specialized|deprecated>|<routing_hint>[|<superseded_by>]'")
+        grp, role, hint = parts[0], parts[1], parts[2]
+        sup = parts[3] if len(parts) >= 4 and parts[3] else None
+        if role not in ("primary", "specialized", "deprecated"):
+            raise ValueError(f"非法簇角色: {role}")
+        tgt = _find_skill_target(sid)
+        tgt["conflict_group"] = grp
+        tgt["role_in_cluster"] = role
+        tgt["routing_hint"] = hint
+        tgt["superseded_by"] = sup
+        changes.append(f"cluster:{sid}->{grp}({role})")
+
+    for expr in args.set_suite_variant or []:
+        st_id, var = [x.strip() for x in expr.split("=", 1)]
+        if st_id not in suites_by_id:
+            raise KeyError(f"未找到套件 '{st_id}'")
+        suites_by_id[st_id]["primary_variant"] = var
+        changes.append(f"suite_variant:{st_id}->{var}")
+
+    for spec in args.form_suite or []:
+        # 格式: <suite_id>:<title>:<id1,id2,...>:<default_category>
+        sparts = [p.strip() for p in spec.split(":", 3)]
+        if len(sparts) < 4:
+            raise ValueError("--form-suite 格式须为 '<suite_id>:<标题>:<id1,id2,...>:<默认多级类目>'")
+        st_id, title, csv_ids, def_cat = sparts
+        valid_def_cat = "/".join(taxonomy.validate(def_cat))
+        member_ids = [m.strip() for m in csv_ids.split(",") if m.strip()]
+        absorbed = []
+        for mid in member_ids:
+            if mid not in standalone_by_id:
+                raise KeyError(f"独立技能列表中不存在 '{mid}'，无法组入套件 '{st_id}'")
+            sk_obj = standalone_by_id.pop(mid)
+            absorbed.append(
+                {
+                    "agent": sk_obj["agent"],
+                    "folder_name": sk_obj["canonical_name"],
+                    "path": sk_obj["source_path"],
+                    "tree_hash": sk_obj["tree_hash"],
+                    "drifted_from_monorepo": False,
+                    "suggested_category": sk_obj["category"],
+                }
+            )
+        suites_by_id[st_id] = {
+            "suite_id": st_id,
+            "title": title,
+            "repo_url": None,
+            "monorepo_source_path": None,
+            "primary_variant": "skills",
+            "has_parallel_variants": False,
+            "default_category": valid_def_cat,
+            "flattened_dirs_to_absorb": absorbed,
+            "shared_dirs_to_absorb": [],
+        }
+        changes.append(f"formed_suite:{st_id}({len(absorbed)} skills)")
+
+    for ex_id in args.exclude_skill or []:
+        ex_id = ex_id.strip()
+        if ex_id in standalone_by_id:
+            standalone_by_id.pop(ex_id)
+            changes.append(f"excluded:{ex_id}")
+
+    plan["suites"] = list(suites_by_id.values())
+    plan["standalone_skills"] = list(standalone_by_id.values())
+    plan["updated_at"] = utc_now_iso()
+    atomic_write_json(plan_file, plan)
+    emit_output({"status": "plan_updated", "plan_file": str(plan_file), "changes": changes}, args.json)
+
+
 def cmd_generate_plan(cp: ControlPlane, args: argparse.Namespace) -> None:
     inv = discover_host_inventory(cp, args.agents, args.probe_remote)
     plan = build_migration_plan(cp, inv)
@@ -836,24 +1018,30 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
             thash = compute_tree_hash(dest_dir)
             cat = "/".join(taxonomy.validate(fitem.get("suggested_category") or default_cat))
 
+            f_res = fitem.get("residency", "on_demand")
+            f_status = (
+                "locally_modified"
+                if fitem.get("drifted_from_monorepo")
+                else ("pinned" if f_res in ("pinned", "always_on") else "vaulted")
+            )
             reg["skills"][final_id] = {
                 "canonical_name": cname,
-                "source_type": "external_git",
-                "source_ref": f"{st.get('repo_url') or sid}@{cname}",
+                "source_type": fitem.get("source_type") or ("external_git" if st.get("repo_url") else "local_authored"),
+                "source_ref": fitem.get("source_ref") or f"{st.get('repo_url') or sid}@{cname}",
                 "origin_skill_id": None,
-                "status": "locally_modified" if fitem.get("drifted_from_monorepo") else "vaulted",
-                "residency": "on_demand",
-                "residency_reason": "",
+                "status": f_status,
+                "residency": f_res,
+                "residency_reason": fitem.get("residency_reason", ""),
                 "mounted_agents": [],
                 "category": cat,
                 "suite_id": sid,
                 "suite_category": None,
                 "tags": [sid],
                 "description": fm["description"],
-                "routing_hint": "",
-                "conflict_group": None,
-                "role_in_cluster": "primary",
-                "superseded_by": None,
+                "routing_hint": fitem.get("routing_hint", ""),
+                "conflict_group": fitem.get("conflict_group"),
+                "role_in_cluster": fitem.get("role_in_cluster", "primary"),
+                "superseded_by": fitem.get("superseded_by"),
                 "is_meta_skill": cat.startswith("meta/"),
                 "vault_path": cp.to_logical_path(dest_dir),
                 "upstream_hash": thash,
@@ -982,9 +1170,9 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
             "tags": sk.get("tags", []),
             "description": fm["description"],
             "routing_hint": sk.get("routing_hint", ""),
-            "conflict_group": None,
-            "role_in_cluster": "primary",
-            "superseded_by": None,
+            "conflict_group": sk.get("conflict_group"),
+            "role_in_cluster": sk.get("role_in_cluster", "primary"),
+            "superseded_by": sk.get("superseded_by"),
             "is_meta_skill": cat.startswith("meta/"),
             "vault_path": cp.to_logical_path(dest_dir),
             "upstream_hash": thash,
@@ -1243,6 +1431,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--agents", help="限定扫描的 Agent 列表")
     p_plan.add_argument("--probe-remote", action="store_true")
 
+    p_upd = sub.add_parser("update-plan", help="通过确定性参数修订迁移计划 JSON（杜绝手工拼接大型 JSON）")
+    p_upd.add_argument("--plan", required=True, help="待修订的迁移计划 JSON 路径")
+    p_upd.add_argument("--set-category", action="append", help="'<skill_id>=<L1/L2[/L3]>'")
+    p_upd.add_argument("--set-residency", action="append", help="'<skill_id>=<on_demand|pinned|always_on[:reason]>'")
+    p_upd.add_argument("--set-repo", action="append", help="'<skill_id>=<repo_url_or_local_authored>'")
+    p_upd.add_argument("--set-cluster", action="append", help="'<skill_id>=<group>|<role>|<routing_hint>[|<superseded_by>]'")
+    p_upd.add_argument("--set-suite-variant", action="append", help="'<suite_id>=<variant>'")
+    p_upd.add_argument("--form-suite", action="append", help="'<suite_id>:<标题>:<id1,id2,...>:<默认多级类目>'")
+    p_upd.add_argument("--exclude-skill", action="append", help="从本次迁移计划中排除不予改动的技能 ID")
+
     p_org = sub.add_parser("organize", help="正向转换（扁平化 -> 组织化）：在事务备份保护下迁入 vault/ 并切换按需挂载")
     p_org.add_argument("--plan", help="可选指定经人工审阅调整后的计划 JSON 文件")
     p_org.add_argument("--agents", help="目标 Agent 列表")
@@ -1273,6 +1471,7 @@ def main() -> None:
     dispatch = {
         "discover": cmd_discover,
         "generate-plan": cmd_generate_plan,
+        "update-plan": cmd_update_plan,
         "organize": cmd_organize,
         "flatten": cmd_flatten,
         "rollback": cmd_rollback,
