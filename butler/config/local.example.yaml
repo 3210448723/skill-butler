@@ -1,0 +1,30 @@
+# Skill Butler 个人本地覆盖配置模板（脱敏示例）
+# 使用方式：将本文件复制为同目录下的 local.yaml（该文件已在 .gitignore 中排除，不会泄露任何个人路径或偏好到 GitHub）。
+
+# 可选：自定义本机控制面物理存放路径（例如挂载在独立数据盘）
+# control_plane_home: "~/.skill-butler"
+
+# 可选：覆盖或新增您个人电脑上的 Agent 技能扫描目录
+# agent_targets:
+#   agents: "~/.agents/skills"
+#   claude: "~/.claude/skills"
+#   codex: "~/.codex/skills"
+#   cursor: "~/.cursor/skills"
+#   antigravity: "~/.gemini/antigravity/skills"
+
+# 可选：指定您本机实际启用的默认受管 Agent 列表
+# default_enabled_agents:
+#   - "agents"
+#   - "claude"
+#   - "codex"
+
+# 可选：个人预设的横切常驻（always_on）与高频置顶（pinned）技能偏好（供初始化或生成迁移蓝图时自动套用）
+# personal_residency_defaults:
+#   always_on:
+#     my-coding-guardrail: "贯穿软件研发各阶段的工程规约守卫"
+#   pinned:
+#     - "my-frequent-editor"
+
+# 可选：个人私有仓库或无元数据存量技能的自定义溯源链接映射（避免在代码中硬编码任何个人仓库）
+# custom_repo_mappings:
+#   my-internal-skill: "https://github.com/your-handle/my-internal-skill"

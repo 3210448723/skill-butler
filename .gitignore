@@ -1,0 +1,32 @@
+# Python 运行缓存与虚拟环境
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 个人脱敏本地配置与环境变量（严禁提交至公开仓库）
+butler/config/local.yaml
+*.local.yaml
+*.local.yml
+*.local.json
+.env
+.env.*
+
+# 本地迁移盘点产物、沙箱与临时事务文件
+.sandbox/
+.tmp_sandbox/
+migration_inventory*.json
+migration_plan*.json
+backups/
+
+# 操作系统与编辑器元数据
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

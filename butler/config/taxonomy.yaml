@@ -1,0 +1,268 @@
+# Skill Butler 规范多级功能分类体系 (Canonical Multi-Level Taxonomy)
+# 支持 L1/L2 或 L1/L2/L3（及裂变后的更深层级）路径；单节点直属技能达 fission_threshold (默认 30) 时触发分类裂变建议。
+schema_version: "1.2"
+fission_threshold: 30
+
+domains:
+  engineering:
+    title: "软件工程与应用研发"
+    summary: "系统架构规约、前后端与客户端研发、数据库工程、大模型智能体系统、测试质量与算法性能"
+    children:
+      architecture:
+        title: "系统架构与工程规约"
+        summary: "需求澄清、规约驱动开发（SDD）、分布式架构建模与接口契约设计"
+        children:
+          sdd-specification: { title: "需求与规约驱动开发", summary: "需求结构化、验收标准定义与多阶段研发门禁流水线" }
+          system-design: { title: "系统架构与模块建模", summary: "微服务拆分、领域驱动设计与高可用架构评审" }
+          api-contracts: { title: "接口协议与数据契约", summary: "REST/gRPC/GraphQL/事件契约设计与兼容性治理" }
+      frontend:
+        title: "前端与多端客户端"
+        summary: "Web 应用、桌面与移动端开发、组件体系与交互实现"
+        children:
+          web-apps: { title: "现代 Web 应用工程", summary: "前端框架、状态管理、路由渲染与构建打包优化" }
+          mobile-desktop: { title: "移动端与桌面客户端", summary: "原生与跨平台桌面/移动客户端开发与打包" }
+          ui-systems: { title: "组件库与交互实现", summary: "设计令牌、无障碍交互组件与动效样式工程" }
+      backend:
+        title: "后端服务与业务系统"
+        summary: "服务端业务逻辑、并发通信、分布式事务与中间件集成"
+        children:
+          services: { title: "服务端业务与微服务", summary: "核心业务服务实现、领域逻辑编排与接口开发" }
+          concurrency-messaging: { title: "异步并发与消息驱动", summary: "高并发控制、任务队列、事件总线与流式通信" }
+          middleware-integration: { title: "网关鉴权与外部集成", summary: "API 网关、第三方 SDK 集成与跨系统协议适配" }
+      data-platform:
+        title: "数据库与数据平台工程"
+        summary: "事务数据库、缓存检索引擎与批流数据管道"
+        children:
+          oltp-storage: { title: "关系型与事务存储", summary: "Schema 设计、SQL 调优、迁移与事务一致性保障" }
+          caching-search: { title: "缓存、全文与向量检索", summary: "分布式缓存、搜索引擎与向量索引构建调优" }
+          data-pipelines: { title: "数据管道与质量治理", summary: "ETL/ELT 批流编排、血缘追踪与数据一致性校验" }
+      ai-systems:
+        title: "大模型与智能体系统"
+        summary: "LLM 应用架构、多智能体编排、RAG 检索增强、长期记忆与评测护栏"
+        children:
+          agent-orchestration: { title: "智能体编排与工具调用", summary: "单/多 Agent 状态机、工具路由、人机协同与故障恢复" }
+          rag-knowledge: { title: "检索增强与知识问答", summary: "文档切片、混合检索、重排与证据溯源生成" }
+          memory-context: { title: "长期记忆与上下文工程", summary: "记忆抽取消歧、上下文压缩、状态持久化与检索合成" }
+          prompt-harness: { title: "提示工程与评测基座", summary: "系统提示调优、轨迹评测基准与输出护栏约束" }
+      quality-testing:
+        title: "测试工程与代码质量"
+        summary: "自动化测试、代码审查重构、故障调试与源码文档化"
+        children:
+          automated-testing: { title: "自动化测试与回归验证", summary: "单元测试、集成测试、契约测试与端到端回归" }
+          review-refactoring: { title: "代码审查与架构重构", summary: "静态缺陷排查、技术债治理与安全无损重构" }
+          debugging-annotation: { title: "排障定位与代码注释", summary: "线上异常排查、调试搜索与源码规范注释生成" }
+      algorithms:
+        title: "算法设计与性能工程"
+        summary: "数据结构与算法求解、计算复杂度优化与系统性能剖析"
+        children:
+          problem-solving: { title: "算法与数据结构求解", summary: "图论、动态规划、组合优化与竞赛编程题求解" }
+          performance-profiling: { title: "系统性能剖析与调优", summary: "CPU/GPU/内存/IO 瓶颈定位、基准测试与吞吐优化" }
+
+  infra-security:
+    title: "基础设施、算力运维与安全"
+    summary: "云原生持续交付、容器集群、GPU 算力调度与网络安全合规"
+    children:
+      cloud-devops:
+        title: "云原生与持续交付"
+        summary: "CI/CD 流水线、容器编排、基础设施即代码与可观测性"
+        children:
+          cicd-release: { title: "构建发布与持续集成", summary: "自动化构建、灰度发布与回滚流水线" }
+          containers-orchestration: { title: "容器镜像与集群编排", summary: "Docker/Kubernetes 部署、服务网格与资源编排" }
+          observability: { title: "监控日志与应急响应", summary: "指标采集、分布式追踪、告警排障与 SRE 运维" }
+      compute-clusters:
+        title: "高性能计算与算力调度"
+        summary: "本地/远程 GPU 服务器、Serverless 算力与分布式训练作业队列"
+        children:
+          cloud-serverless-gpu: { title: "弹性云算力与无服务器 GPU", summary: "按需 GPU 实例租用、Serverless 容器训练与批量推理" }
+          job-queues: { title: "集群作业队列与多卡调度", summary: "分布式训练任务编排、断点重试与算力配额管理" }
+          env-provisioning: { title: "计算环境与依赖配置", summary: "远程节点环境初始化、驱动对齐与数据同步" }
+      cybersecurity:
+        title: "应用安全与合规加固"
+        summary: "漏洞审计、身份密钥管理与安全合规治理"
+        children:
+          appsec-audit: { title: "源码安全审计与渗透排查", summary: "注入越权排查、依赖漏洞扫描与威胁建模" }
+          iam-secrets: { title: "身份鉴权与密钥保护", summary: "零信任鉴权、凭据脱敏与防硬编码密钥巡检" }
+          compliance-hardening: { title: "系统加固与安全基线", summary: "沙箱隔离策略、审计留痕与安全合规核查" }
+
+  data-science:
+    title: "数据科学与机器学习"
+    summary: "统计分析建模、模型训练微调、推理服务部署与实验全周期治理"
+    children:
+      analytics-bi:
+        title: "数据分析与统计推断"
+        summary: "探索性数据分析、假设检验、因果推断与业务报表洞察"
+        children:
+          exploratory-analysis: { title: "数据探索与清洗转换", summary: "特征分布探索、异常值处理与统计摘要构建" }
+          statistical-modeling: { title: "统计检验与因果归因", summary: "显著性检验、A/B 实验评估与多维指标归因" }
+      ml-lifecycle:
+        title: "模型训练与推理工程"
+        summary: "预训练、微调对齐、高性能推理引擎部署与多模态模型工程"
+        children:
+          training-alignment: { title: "模型预训练与微调对齐", summary: "SFT、强化学习对齐、参数高效微调与分布式训练" }
+          inference-serving: { title: "高性能推理部署与加速", summary: "vLLM/TensorRT 部署、量化压缩与低延迟服务调优" }
+          multimodal-models: { title: "视觉语音与多模态建模", summary: "VLM、扩散生成模型与音视频理解生成工程" }
+      experiment-ops:
+        title: "实验设计与结果审计"
+        summary: "实验路线图设计、训练健康监控、消融诊断与实验诚实度核查"
+        children:
+          experiment-planning: { title: "实验矩阵与消融设计", summary: "围绕核心假设构建基线对比、消融矩阵与算力预算" }
+          training-monitoring: { title: "训练监控与迭代优化", summary: "Loss/指标异常预警、失败样本诊断与多轮调优决策" }
+          result-integrity: { title: "实验结果与结论可信度核验", summary: "原始日志比对、防伪造审计与结果到主张映射评估" }
+
+  research:
+    title: "学术研究与科学探索"
+    summary: "文献调研、课题构思、论文与数理证明撰写、同行评审与答辩重投"
+    children:
+      literature:
+        title: "文献检索与知识库构建"
+        summary: "多源学术库检索、高质论文甄别精读与持久化研究知识库"
+        children:
+          academic-search: { title: "多源学术检索与引文挖掘", summary: "arXiv/Semantic Scholar/OpenAlex 等检索与引文追踪" }
+          paper-triage: { title: "论文质量甄别与分层精读", summary: "基线公平性审查、单篇速读摘要与领域综述合成" }
+          knowledge-wiki: { title: "研究知识库与脉络沉淀", summary: "跨论文概念关联、方法演进图谱与知识库补完" }
+      ideation:
+        title: "课题构思与基金申报"
+        summary: "研究空白挖掘、方法方案细化、学术查新与科研基金申请书撰写"
+        children:
+          topic-discovery: { title: "研究方向挖掘与方案打磨", summary: "课题头脑风暴、问题锚定拆解与端到端构思流水线" }
+          novelty-check: { title: "学术查新与先验比对", summary: "近期文献交叉查重、差异化定位与创新性验证" }
+          grant-proposals: { title: "科研基金与项目申报书", summary: "NSFC/NSF/ERC 等多国科研基金立项依据与方案撰写" }
+      manuscript:
+        title: "学术写作、图表与数理证明"
+        summary: "论文大纲与正文撰写、LaTeX 编译同步、学术图表与严密数学证明"
+        children:
+          paper-drafting: { title: "论文大纲与正文撰稿", summary: "学术论文结构规划、分章撰写与从源码提炼论文" }
+          latex-publishing: { title: "LaTeX 编译与协作同步", summary: "LaTeX 编译排错、格式转换与 Overleaf 双向同步" }
+          scientific-figures: { title: "实验图表与确定性架构图", summary: "出版级统计图表、矢量架构图（FigureSpec）与学术插画" }
+          formal-proofs: { title: "公式推导与定理证明工程", summary: "理论主线梳理、严谨数学证明撰写、续跑编排与形式核验" }
+      peer-review:
+        title: "学术评审、核查与投稿回复"
+        summary: "多视角模拟审稿、引文与数据取证自查、Rebuttal 撰写与改投裁剪"
+        children:
+          simulated-review: { title: "模拟同行评审与对抗挑刺", summary: "多角色审稿面板、多轮自动评审循环与拒稿理由攻防" }
+          integrity-audits: { title: "引文、数据与学术诚信核查", summary: "零上下文数字核对、参考文献防幻觉核验与诚信取证" }
+          rebuttal-resubmit: { title: "审稿回复与跨会改投", summary: "审稿意见逐点覆盖回复、字数受限 Rebuttal 与快速改投适配" }
+
+  product-design:
+    title: "产品管理与交互体验设计"
+    summary: "产品需求规划、商业竞品分析、交互原型设计与视觉艺术创作"
+    children:
+      product-management:
+        title: "产品规划与需求治理"
+        summary: "用户调研、PRD 规约撰写、版本路线图与产品指标体系"
+        children:
+          prd-discovery: { title: "需求挖掘与产品文档", summary: "用户故事梳理、业务流程建模与高质量 PRD 输出" }
+          strategy-metrics: { title: "竞品分析与增长指标", summary: "市场格局调研、北极星指标拆解与版本优先级排序" }
+      ux-visual-design:
+        title: "交互体验与视觉设计"
+        summary: "信息架构、线框原型、设计规范与矢量/像素视觉创作"
+        children:
+          interaction-ux: { title: "信息架构与交互原型", summary: "用户旅程地图、低/高保真原型设计与可用性评估" }
+          visual-assets: { title: "图形插画与视觉资产", summary: "SVG 矢量图形、像素艺术插画、图标与品牌视觉资产" }
+
+  communication:
+    title: "内容创作、演示与多媒体传播"
+    summary: "严谨文本编辑润色、幻灯片与海报制作、技术绘图与音视频工程"
+    children:
+      writing-editing:
+        title: "通用写作与结构化精修"
+        summary: "零遗漏台账重写、母语化去套路润色、防冗余回声与专业翻译"
+        children:
+          rigorous-editing: { title: "零遗漏结构化重写与合并", summary: "信息台账抽取、多版本整段合并重写与覆盖度自检" }
+          voice-polishing: { title: "文风润色与表达防呆", summary: "自然母语化改写、反防御性叙事与防负向回声残留清理" }
+          translation-docs: { title: "多语种翻译与技术文档", summary: "术语一致的专业翻译、README 与开发者手册编写" }
+      presentations:
+        title: "演示文稿、海报与讲演"
+        summary: "会议与汇报 PPT/Beamer 生成、逐页排版精修、学术海报与讲稿"
+        children:
+          slide-decks: { title: "幻灯片生成与排版精修", summary: "Beamer/PPTX 结构编排、字号视觉配重校准与版式修复" }
+          posters-talks: { title: "学术海报与演讲全流程", summary: "HTML/PDF 印刷级会议海报与配套演讲讲稿流水线" }
+      diagrams-media:
+        title: "技术图表与音视频制作"
+        summary: "流程图/架构图绘制、标准化软件演示录屏、配音与剪辑导出"
+        children:
+          technical-diagrams: { title: "结构化技术图表绘制", summary: "Mermaid 流程图、时序图、状态机、类图与甘特图" }
+          video-production: { title: "标准演示视频与多媒体剪辑", summary: "脚本化录屏采集、TTS 配音对齐、FFmpeg 合成与剪辑草稿生成" }
+
+  business-ops:
+    title: "商业职能、法务知识产权与协同"
+    summary: "专利与法务合规、金融量化分析及跨平台办公自动化"
+    children:
+      legal-ip:
+        title: "知识产权与法务合规"
+        summary: "专利检索查新、交底书与权利要求撰写、专利审查及合同合规"
+        children:
+          patent-search: { title: "现有技术检索与可专利性评估", summary: "全球专利与文献先验检索、新颖性与创造性比对" }
+          patent-drafting: { title: "专利权利要求与说明书撰写", summary: "发明披露结构化、权利要求布局、实施例与附图说明撰写" }
+          patent-filing-review: { title: "专利审查模拟与多国格式编译", summary: "审查员视角缺陷挑刺与 CN/US/EP 官文格式编译" }
+          contracts-compliance: { title: "合同审阅与开源隐私合规", summary: "商业条款风险识别、开源协议兼容与数据合规检查" }
+      finance-quant:
+        title: "金融研究与量化策略"
+        summary: "行业财报研判、量化因子策略构建与风险测算"
+        children:
+          market-analysis: { title: "公司财报与行业基本面分析", summary: "财务指标拆解、估值建模与研报要点提炼" }
+          quant-strategies: { title: "量化指标与交易回测", summary: "技术分析指标实现、历史回测验证与仓位风控" }
+      workspace-automation:
+        title: "办公协同与通知自动化"
+        summary: "企业即时通讯通知、文档渲染导出与跨工具工作流桥接"
+        children:
+          notifications-chatops: { title: "消息推送与群组协同", summary: "飞书/Lark/Slack 状态通知卡片与任务进度播报" }
+          artifact-rendering: { title: "报告渲染与可读性导出", summary: "将 Markdown/JSON 产物渲染为高可读单文件 HTML 报告" }
+
+  career-education:
+    title: "职业发展、招聘面试与教育辅导"
+    summary: "项目亮点提炼、简历定制、技术模拟面试、招聘沟通与专题导学"
+    children:
+      career-recruiting:
+        title: "求职简历与面试全链路"
+        summary: "代码仓亮点挖掘、岗位定制简历、技术面试辅导与招聘方沟通"
+        children:
+          resume-engineering: { title: "经历提炼与简历定制", summary: "从项目源码/提交提炼高含金量经历并生成岗位匹配简历" }
+          interview-coaching: { title: "面试锦囊与实战模拟面试", summary: "深挖问答准备、专题速查讲义及真实压力节奏模拟面试" }
+          recruiting-comms: { title: "招聘沟通与求职决策", summary: "HR/业务方回合制沟通话术、HC 探底与 Offer 评估" }
+      learning-mentoring:
+        title: "专题学习与知识导学"
+        summary: "深度概念拆解、从零手撕代码讲义与互动式思维导学"
+        children:
+          deep-tutorials: { title: "原理推导与手撕代码教程", summary: "公式推导、PyTorch/源码级最小实现与分级练习精讲" }
+          guided-mentoring: { title: "苏格拉底式引导与学习规划", summary: "渐进式提问启发、知识盲区诊断与结构化学习路线" }
+
+  hardware-robotics:
+    title: "硬件体系结构、嵌入式与具身智能"
+    summary: "计算机体系结构与 EDA 寻优、机器人学习、Sim2Real 与嵌入式系统"
+    children:
+      architecture-eda:
+        title: "体系结构与 EDA 自动化"
+        summary: "微架构仿真、设计空间探索（DSE）与硬件验证自动化"
+        children:
+          dse-optimization: { title: "设计空间探索与参数寻优", summary: "架构仿真器闭环调参、PPA 权衡分析与自动迭代寻优" }
+          rtl-verification: { title: "硬件逻辑开发与验证", summary: "RTL 模块编写、测试平台搭建与时序仿真核查" }
+      robotics-embodied:
+        title: "机器人与具身智能"
+        summary: "具身课题构思、仿真环境策略学习、灵巧操作与导航控制"
+        children:
+          embodied-learning: { title: "具身智能与 Sim2Real 学习", summary: "操作/运动/导航基准测试、仿真先行验证与实机迁移" }
+          embedded-control: { title: "嵌入式固件与实时控制", summary: "传感器融合、通信总线驱动与边缘端实时控制回路" }
+
+  meta:
+    title: "元技能与 Agent 生态治理"
+    summary: "用于发现、编写、评测、优化或管控其他 Agent Skill 的受控元级能力"
+    children:
+      discovery:
+        title: "外部技能发现与准入质检"
+        summary: "检索开源技能生态、核验官方源与社区指标并移交暂存检疫"
+        children:
+          ecosystem-search: { title: "生态检索与来源核验", summary: "多平台技能搜索、安装量/星标核实与重复度初筛" }
+          security-vetting: { title: "准入体检与风险扫描", summary: "脚本高危行为检查、依赖审查与规范性核验" }
+      authoring:
+        title: "自研技能编写与触发器评测"
+        summary: "提炼可复用工作流、编写精简 SKILL.md 并执行正反例触发器测试"
+        children:
+          skill-scaffolding: { title: "工作流提炼与脚手架编写", summary: "遵循渐进式披露与确定性下沉规范编写高质量技能包" }
+          trigger-evals: { title: "触发器正反例回归测试", summary: "构造防误触与防漏触评测集，校准 description 边界" }
+      optimization:
+        title: "技能轨迹审计与演进治理"
+        summary: "基于真实运行日志迭代优化技能提示词，并在快照保护下应用补丁"
+        children:
+          harness-tuning: { title: "运行日志分析与补丁调优", summary: "诊断技能执行失误并生成受控改进提案与补丁" }
+          taxonomy-governance: { title: "分类裂变与跨端配置治理", summary: "大类目自动裂变重组、冷热分层审计与多宿主状态同步" }

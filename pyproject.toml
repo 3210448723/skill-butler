@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skill-butler"
+version = "1.0.0"
+description = "Lightweight local control plane and Meta-Skill proxy for Agent Skills (Claude Code, Codex, Cursor)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+keywords = [
+  "agent-skills",
+  "meta-skill",
+  "claude-code",
+  "codex",
+  "cursor",
+  "progressive-disclosure",
+  "context-engineering",
+]
+dependencies = [
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "tiktoken>=0.7.0",
+]
+
+[project.urls]
+Repository = "https://github.com/3210448723/skill-butler"
+Documentation = "https://github.com/3210448723/skill-butler/blob/main/docs/skill_butler_design.md"
+Roadmap = "https://github.com/3210448723/skill-butler/blob/main/ROADMAP.md"
+
+[project.scripts]
+skill-butler = "butler.scripts.butler_cli:main"
+
+[tool.setuptools.packages.find]
+include = ["butler*"]
+
+[tool.setuptools.package-data]
+butler = [
+  "SKILL.md",
+  "config/*.yaml",
+  "evals/*.json",
+  "references/*.md",
+]

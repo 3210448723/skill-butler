@@ -1,0 +1,54 @@
+# Skill Butler 公共默认配置文件（遵循开闭原则：新增宿主客户端、自建代码托管域名、共享目录约定或治理阈值均无需修改源码）
+# 如需覆盖个人机器路径或私有偏好，请复制 local.example.yaml 为 local.yaml（已被 .gitignore 忽略）。
+schema_version: "1.1"
+
+# 控制面默认根目录（运行时支持通过 --root 参数或 SKILL_BUTLER_HOME 环境变量覆盖）
+control_plane_home: "~/.skill-butler"
+
+# 外部扩展命令插件目录（自动发现 <name>.py 作为 butler_cli 扩展子命令域）
+plugins_dir: "~/.skill-butler/plugins"
+
+# 各遵循 Agent Skills 规范的主流客户端默认扫描目录（可在 local.yaml 中自由扩展新客户端）
+agent_targets:
+  agents: "~/.agents/skills"
+  claude: "~/.claude/skills"
+  codex: "~/.codex/skills"
+  cursor: "~/.cursor/skills"
+  windsurf: "~/.codeium/windsurf/skills"
+  opencode: "~/.config/opencode/skills"
+  antigravity: "~/.gemini/antigravity/skills"
+
+# 未显式传 --agents 时默认同步挂载的宿主集合
+default_enabled_agents:
+  - "agents"
+  - "claude"
+  - "codex"
+
+# 宿主目录内永久只读保留、严禁修改或遮蔽的系统内置项
+protected_agent_entries:
+  - ".system"
+  - "builtin"
+  - ".builtin"
+
+# 套件内跨技能共享资源目录约定名称（正向入库自动联接，逆向铺平自动物化）
+suite_shared_dir_names:
+  - "shared-references"
+  - "_shared"
+  - "shared"
+  - "common-references"
+
+# 存量技能仓库链接溯源支持的代码托管平台域名（可在 local.yaml 追加企业自建 GitLab/Gitea 域名）
+repo_hosts:
+  - "github.com"
+  - "gitlab.com"
+  - "gitee.com"
+  - "codeberg.org"
+  - "bitbucket.org"
+  - "huggingface.co"
+
+# 分类治理与冷热审计参数
+governance:
+  pinned_budget_recommendation: 5
+  fission_threshold: 30
+  similarity_warn_threshold: 0.32
+  hot_promote_usage_threshold: 10

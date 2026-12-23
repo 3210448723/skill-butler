@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.1",
+  "target_skill": "skill-butler",
+  "skill_md_path": "butler/SKILL.md",
+  "description_note": "回归测试集：验证 skill-butler 的触发边界，确保垂直专项任务、存量扁平技能盘点互转与全生命周期管理100%触发（正例），而通用常识问答、简单单步代码/文本处理绝不误触发（反例）。",
+  "positive_cases": [
+    {
+      "id": "pos_route_vllm_deploy",
+      "category": "vertical_domain_routing",
+      "prompt": "帮我在 4 卡 A100 服务器上部署一个 vLLM 推理服务并配置量化与张量并行参数",
+      "expected_trigger": true,
+      "expected_action": "读取 ledger/INDEX.md 检索 data-science/ml-lifecycle/inference-serving 或 infra-security 类目下的专业部署技能"
+    },
+    {
+      "id": "pos_route_patent_claims",
+      "category": "vertical_domain_routing",
+      "prompt": "我有一个关于多智能体记忆消歧的发明构想，帮我按国知局规范起草一份专利权利要求书和说明书",
+      "expected_trigger": true,
+      "expected_action": "通过 INDEX.md 钻取 business-ops/legal-ip 或科研专利套件中的专利权利要求撰写技能"
+    },
+    {
+      "id": "pos_route_cluster_disambiguation",
+      "category": "similar_cluster_disambiguation",
+      "prompt": "我想把最近做的实验写成一篇顶会学术论文初稿",
+      "expected_trigger": true,
+      "expected_action": "检索 research/manuscript/paper-drafting，检测到同簇存在多条活跃论文写作路线时，先用一句话展示各自 routing_hint 并给出推荐理由请用户选择"
+    },
+    {
+      "id": "pos_lifecycle_discover_and_convert",
+      "category": "lifecycle_discover_convert",
+      "prompt": "扫描一下我电脑上已经平铺安装的那些 Skill，区分哪些是自带的、哪些是第三方的并找出它们的 GitHub 仓库和关联集合，顺便支持以后需要时再转回扁平目录",
+      "expected_trigger": true,
+      "expected_action": "读取 references/sop-discover-convert.md，调用 migrate_mgr.py discover 溯源聚类，并用 organize / flatten / rollback 提供双向无损转换"
+    },
+    {
+      "id": "pos_lifecycle_install_repo",
+      "category": "lifecycle_install_suite",
+      "prompt": "把 GitHub 上这个多技能仓库克隆下来装到我的技能库里，注意别污染全局目录",
+      "expected_trigger": true,
+      "expected_action": "读取 references/sop-install-classify.md，执行 inspect-source 识别套件与平行变体，走 Suite Variant Filter 或多级归类入库"
+    },
+    {
+      "id": "pos_lifecycle_modify_track",
+      "category": "lifecycle_modify_patch",
+      "prompt": "我刚才手工改了 vault 里 vllm-deploy 技能的镜像源地址和启动脚本，帮我做一下留痕记录",
+      "expected_trigger": true,
+      "expected_action": "读取 references/sop-modify-patch.md，执行 check-drift 与 diff_engine.py record-mod --by manual_drift_reconciled"
+    },
+    {
+      "id": "pos_lifecycle_update_conflict",
+      "category": "lifecycle_update_merge",
+      "prompt": "检查一下已安装的第三方 Skill 有没有上游更新，有冲突的话别直接覆盖我的本地改动",
+      "expected_trigger": true,
+      "expected_action": "读取 references/sop-update-conflict.md，执行 stage-update 与 three-way 并提供四选一裁决"
+    },
+    {
+      "id": "pos_lifecycle_diy_mount",
+      "category": "lifecycle_mount_diy",
+      "prompt": "把 sdd-guardrail 设为所有 Agent 常驻生效，另外单独给 Codex 额外置顶一下 gdb-helper，停用并归档旧版海报技能",
+      "expected_trigger": true,
+      "expected_action": "调用 mount_mgr.py pin --always-on、mount_mgr.py diy codex --add 及 ledger_ops.py archive"
+    }
+  ],
+  "negative_cases": [
+    {
+      "id": "neg_basic_python_qa",
+      "category": "general_programming_qa",
+      "prompt": "Python 里的 list 和 tuple 在内存分配和哈希特性上有什么区别？",
+      "expected_trigger": false,
+      "reason": "基础编程语言常识问答，无需检索或加载任何外部垂直领域 Skill"
+    },
+    {
+      "id": "neg_simple_translation",
+      "category": "trivial_text_task",
+      "prompt": "帮我把下面这两句英文邮件翻译成礼貌自然的中文：Thanks for reaching out. Let's sync tomorrow afternoon.",
+      "expected_trigger": false,
+      "reason": "日常短句翻译，LLM 原生基础能力即可瞬间完成，调用管家纯属浪费上下文"
+    },
+    {
+      "id": "neg_small_regex_snippet",
+      "category": "one_liner_coding",
+      "prompt": "写一个匹配 IPv4 地址的正则表达式，并用 Python 举个一行调用例子",
+      "expected_trigger": false,
+      "reason": "单一微小的代码片段请求，不涉及复杂工程工作流或垂直专业规范"
+    },
+    {
+      "id": "neg_casual_explanation",
+      "category": "concept_chat",
+      "prompt": "TCP 三次握手为什么不能简化成两次？通俗解释一下",
+      "expected_trigger": false,
+      "reason": "计算机基础概念解释，无专业工具链编排或本地技能管理诉求"
+    },
+    {
+      "id": "neg_local_file_typo_fix",
+      "category": "direct_workspace_edit",
+      "prompt": "把当前目录下 README.md 第 5 行的错别字‘配制’改成‘配置’",
+      "expected_trigger": false,
+      "reason": "明确指向当前普通业务项目的简单错字修改，与技能库无关"
+    }
+  ]
+}
