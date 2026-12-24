@@ -1379,7 +1379,7 @@ def build_migration_plan(cp: ControlPlane, inv: dict[str, Any]) -> dict[str, Any
             "monorepo_source_path": nrepo["path"],
             "primary_variant": nrepo.get("recommended_primary_variant") or "skills",
             "has_parallel_variants": nrepo.get("has_parallel_variants", False),
-            "default_category": nrepo.get("suggested_category") or suggest_taxonomy_category(taxonomy, sid, ""),
+            "default_category": suggest_taxonomy_category(taxonomy, sid, ""),
             "entrypoints": [],
             "flattened_dirs_to_absorb": [],
             "shared_dirs_to_absorb": [],
@@ -1402,7 +1402,7 @@ def build_migration_plan(cp: ControlPlane, inv: dict[str, Any]) -> dict[str, Any
                     "monorepo_source_path": nested_by_url.get(r_url, {}).get("path"),
                     "primary_variant": nested_by_url.get(r_url, {}).get("recommended_primary_variant") or "skills",
                     "has_parallel_variants": nested_by_url.get(r_url, {}).get("has_parallel_variants", False),
-                    "default_category": item["suggested_category"],
+                    "default_category": suggest_taxonomy_category(taxonomy, sid, ""),
                     "entrypoints": [],
                     "flattened_dirs_to_absorb": [],
                     "shared_dirs_to_absorb": [],
@@ -1415,7 +1415,6 @@ def build_migration_plan(cp: ControlPlane, inv: dict[str, Any]) -> dict[str, Any
                     "path": item["path"],
                     "tree_hash": item["tree_hash"],
                     "drifted_from_monorepo": item["drifted_from_monorepo"],
-                    "suggested_category": item["suggested_category"],
                 }
             )
             for sref in item["sibling_shared_refs"]:
@@ -1589,10 +1588,7 @@ def cmd_update_plan(cp: ControlPlane, args: argparse.Namespace) -> None:
             changes.append(f"suite_default_category:{sid}->{valid_cat}")
         else:
             tgt = _find_skill_target(sid)
-            if "category" in tgt:
-                tgt["category"] = valid_cat
-            else:
-                tgt["suggested_category"] = valid_cat
+            tgt["category"] = valid_cat
             changes.append(f"category:{sid}->{valid_cat}")
 
     for expr in args.set_residency or []:
@@ -1668,7 +1664,6 @@ def cmd_update_plan(cp: ControlPlane, args: argparse.Namespace) -> None:
                     "path": sk_obj["source_path"],
                     "tree_hash": sk_obj["tree_hash"],
                     "drifted_from_monorepo": False,
-                    "suggested_category": sk_obj["category"],
                     "source_type": sk_obj.get("source_type", "local_authored"),
                     "source_ref": sk_obj.get("source_ref"),
                     "residency": sk_obj.get("residency", "on_demand"),
@@ -1847,7 +1842,7 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
             dest_dir = suite_root / final_id
             copy_clean_skill_tree(fp, dest_dir)
             thash = compute_tree_hash(dest_dir)
-            cat = "/".join(taxonomy.validate(fitem.get("suggested_category") or default_cat))
+            cat = "/".join(taxonomy.validate(fitem.get("category") or default_cat))
 
             f_res = fitem.get("residency", "on_demand")
             to_arch = bool(fitem.get("archive_on_import"))
@@ -1881,7 +1876,6 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
                 "mounted_agents": [],
                 "category": cat,
                 "suite_id": sid,
-                "suite_category": None,
                 "tags": [sid],
                 "description": fm["description"],
                 "routing_hint": fitem.get("routing_hint", ""),
@@ -1933,21 +1927,12 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
                     s_src = mono_p / sub_it["relative_dir"]
                     cname = sub_it["name"]
                     final_id = f"{sid}--{cname}" if cname in reg["skills"] else cname
-                    nat_cat = None if sub_it["native_category"] == "general" else sub_it["native_category"]
-                    dest_parent = (suite_root / nat_cat) if nat_cat else suite_root
-                    dest_dir = dest_parent / final_id
+                    dest_dir = suite_root / final_id
                     copy_clean_skill_tree(s_src, dest_dir)
-                    _ensure_suite_shared_links(suite_root, dest_parent, shared_names)
                     thash = compute_tree_hash(dest_dir)
                     fm = parse_skill_frontmatter(dest_dir / "SKILL.md")
                     ov = st.get("member_overrides", {}).get(cname, {})
-                    cat = "/".join(
-                        taxonomy.validate(
-                            ov.get("category")
-                            or ov.get("suggested_category")
-                            or suggest_taxonomy_category(taxonomy, cname, fm["description"])
-                        )
-                    )
+                    cat = "/".join(taxonomy.validate(ov.get("category") or default_cat))
                     reg["skills"][final_id] = {
                         "canonical_name": cname,
                         "source_type": "external_git",
@@ -1959,7 +1944,6 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
                         "mounted_agents": [],
                         "category": cat,
                         "suite_id": sid,
-                        "suite_category": nat_cat,
                         "tags": [sid],
                         "description": fm["description"],
                         "routing_hint": ov.get("routing_hint", ""),
@@ -2031,7 +2015,7 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
             "canonical_repo_path": canonical_repo_logical,
             "shared_dirs": shared_names,
             "entrypoints": resolved_eps,
-            "preserve_native_taxonomy": True,
+            "default_category": default_cat,
             "installed_at": now,
         }
 
@@ -2060,7 +2044,6 @@ def cmd_organize(cp: ControlPlane, args: argparse.Namespace) -> None:
             "mounted_agents": [],
             "category": cat,
             "suite_id": None,
-            "suite_category": None,
             "tags": sk.get("tags", []),
             "description": fm["description"],
             "routing_hint": sk.get("routing_hint", ""),

@@ -11,9 +11,9 @@
 | 核心子系统 | 当前状态 | 已落地能力摘要 |
 | :--- | :--- | :--- |
 | **物理隔离与跨端挂载引擎** | 已完成并验证 | 独立 `~/.skill-butler` 控制面；支持 Claude Code、Codex、Cursor、Antigravity 与通用 `.agents`；Windows 自动兼容 Symlink 与免特权 NTFS Junction |
-| **规范三级分类与动态裂变** | 已完成并验证 | 预设十大通用领域中英双语三级分类树（`taxonomy.yaml`）；支持 CLI `add-category` 动态扩展三级/四级子类、`reclassify` 自动重连软链、`30+` 规模自动触发标签聚类裂变提醒 |
-| **四层渐进式披露与同簇消歧** | 已完成并验证 | 会话启动仅注入精炼 Frontmatter，激活后由自包含 `SKILL.md` 一步直达检索路由并将低频流程分流至按需 SOP；Tier 1 `INDEX.md` 二级汇聚防膨胀；Tier 2 局部视图（平铺套件自动按 L1/L2 领域分组）与同簇多活跃路线一句话 `routing_hint` 对比推荐机制 |
-| **套件纳管、伴生运行时与主变体筛选** | 已完成并验证 | 一等公民 `suites` 模型，自动推断流水线 `entrypoints` 并联接 `shared-references` 等共享目录；整仓伴生运行时（`tools/`、`mcp-servers/`）自动留存 `sources/<suite>/repo`；集合重叠算法自动分离同级及嵌套平行宿主变体 |
+| **规范三级分类与动态裂变** | 已完成并验证 | 预设十大通用领域中英双语三级分类树（`taxonomy.yaml`）；支持 CLI `add-category` 动态扩展三级/四级子类、`reclassify` 自动重连软链、独立技能 `30+` 规模自动触发标签聚类裂变提醒（套件成员默认豁免） |
+| **四层渐进式披露与同簇消歧** | 已完成并验证 | 会话启动仅注入精炼 Frontmatter，激活后由自包含 `SKILL.md` 一步直达检索路由并将低频流程分流至按需 SOP；Tier 1 `INDEX.md` 二级汇聚防膨胀；Tier 2 局部视图（套件视图按统一 `category` 分组）与同簇多活跃路线一句话 `routing_hint` 对比推荐机制 |
+| **套件纳管、单一分类轴与主变体筛选** | 已完成并验证 | 一等公民 `suites` 模型，单一功能分类轴 `skills[].category` + 套件 `default_category` 默认一套件一类，支持 `reclassify-suite` 整包归口（同时尊重用户显式二次归类）；自动推断流水线 `entrypoints` 并联接 `shared-references` 等共享目录；整仓伴生运行时（`tools/`、`mcp-servers/`）自动留存 `sources/<suite>/repo`；集合重叠算法自动分离同级及嵌套平行宿主变体 |
 | **外部路径指针与伴生配置闭环治理** | 已完成并验证 | 配置可扩展扫描 + 技能自声明 `~/.<tool>` 零硬编码发现；`organize` 与独立 `reconcile-pointers` 自动备份并重写外部路径指针文件及软链，`rollback` 字节级原样回滚 |
 | **双轨常驻、单宿主 DIY 与原生保护** | 已完成并验证 | 区分 `always_on`（横切守卫，豁免冷门降级）与 `pinned`（阶段高频）；默认多端共享 + 单宿主 `diy` 增删与变体绑定；宿主 `.system / builtin` 原生技能永久只读防遮蔽 |
 | **魔改留痕与三方冲突裁决引擎** | 已完成并验证 | 幂等原始基准 `base.snapshot`、Unified Diff `local.patch`、`modifications.yaml` 语义留痕；手工修改哈希漂移硬阻断更新；支持预合并草稿与四选一冲突裁决（含 `fork` 原技能血缘固化） |

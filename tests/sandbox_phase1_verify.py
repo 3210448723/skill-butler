@@ -128,6 +128,8 @@ def main() -> None:
             str(suite_repo / "shared-references"),
             "--entrypoints",
             "lit-scan",
+            "--category",
+            "research/literature",
         )
 
         run_cli(LEDGER_OPS, cp_root, "stage", str(s_lit))
@@ -140,8 +142,6 @@ def main() -> None:
             "research/literature",
             "--suite",
             "mini-research",
-            "--suite-category",
-            "discovery",
             "--tags",
             "literature,arxiv",
         )
@@ -153,18 +153,17 @@ def main() -> None:
             "commit",
             "paper-draft",
             "--category",
-            "research/manuscript",
+            "research/literature",
             "--suite",
             "mini-research",
-            "--suite-category",
-            "writing",
             "--tags",
             "paper,latex",
             "--routing-hint",
             "套件内已有实验结论报告时使用",
         )
-        # 验证套件子分类下的 ../shared-references/contract.md 相对路径零修改可达
+        # 验证套件成员扁平存放时 ../shared-references/contract.md 相对路径零修改可达
         draft_phys = cp_root / commit_draft["vault_path"].removeprefix("~/.skill-butler/")
+        assert draft_phys.parent.name == "mini-research"
         rel_contract = (draft_phys / ".." / "shared-references" / "contract.md").resolve()
         assert rel_contract.is_file(), f"共享目录相对引用断裂: {rel_contract}"
 

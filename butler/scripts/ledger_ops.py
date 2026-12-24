@@ -250,12 +250,14 @@ def detect_suite_variants(src: Path) -> dict[str, Any]:
 
 
 def compute_fission_alerts(reg: dict[str, Any], taxonomy: Taxonomy, threshold: int | None = None) -> list[dict[str, Any]]:
-    """检查各分类节点（含父级聚合与直属落点）是否达到 30+ 分类裂变阈值，并给出标签聚类裂变建议。"""
+    """检查各分类节点（含父级聚合与直属落点）是否达到 30+ 分类裂变阈值，并给出标签聚类裂变建议；成套技能集成员默认不参与裂变。"""
     limit = threshold if threshold is not None else taxonomy.fission_threshold
     direct_counts: dict[str, list[dict[str, Any]]] = {}
 
     for sid, entry in reg["skills"].items():
         if entry.get("status") == "archived":
+            continue
+        if entry.get("suite_id"):
             continue
         cat = entry.get("category", "")
         if cat:
@@ -431,6 +433,67 @@ def cmd_reclassify(cp: ControlPlane, args: argparse.Namespace) -> None:
     )
 
 
+def cmd_reclassify_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
+    """按套件统一重归类：原子更新全部成员的 category 与套件 default_category，套件物理目录内聚不变。"""
+    reg = load_registry(cp)
+    suite_id = args.suite_id.strip()
+    if suite_id not in reg["suites"]:
+        raise KeyError(f"未知的 suite_id: {suite_id}")
+
+    taxonomy = Taxonomy.load(cp)
+    new_cat = "/".join(taxonomy.validate(args.category))
+    old_default = reg["suites"][suite_id].get("default_category")
+    members = [(sid, entry) for sid, entry in reg["skills"].items() if entry.get("suite_id") == suite_id]
+    active = [(sid, entry) for sid, entry in members if entry.get("status") != "archived"]
+    archived = [(sid, entry) for sid, entry in members if entry.get("status") == "archived"]
+    changes = [
+        {"skill_id": sid, "old_category": entry.get("category"), "new_category": new_cat}
+        for sid, entry in members
+        if entry.get("category") != new_cat
+    ]
+
+    if args.dry_run:
+        emit_output(
+            {
+                "status": "dry_run",
+                "suite_id": suite_id,
+                "old_default_category": old_default,
+                "new_default_category": new_cat,
+                "member_total": len(members),
+                "active_count": len(active),
+                "archived_count": len(archived),
+                "changed_count": len(changes),
+                "changes": changes,
+            },
+            args.json,
+        )
+        return
+
+    now = utc_now_iso()
+    for sid, entry in members:
+        if entry.get("category") != new_cat:
+            entry["category"] = new_cat
+            entry["is_meta_skill"] = bool(entry.get("is_meta_skill") or new_cat.startswith("meta/"))
+            entry["last_updated_at"] = now
+    reg["suites"][suite_id]["default_category"] = new_cat
+    reg["suites"][suite_id].pop("preserve_native_taxonomy", None)
+    atomic_write_json(cp.registry_path, reg)
+    rebuild_derived_views(cp)
+    emit_output(
+        {
+            "status": "suite_reclassified",
+            "suite_id": suite_id,
+            "old_default_category": old_default,
+            "new_default_category": new_cat,
+            "member_total": len(members),
+            "active_count": len(active),
+            "archived_count": len(archived),
+            "changed_count": len(changes),
+        },
+        args.json,
+    )
+
+
 def cmd_inspect_source(cp: ControlPlane, args: argparse.Namespace) -> None:
     """只读探测候选源：识别单技能、多技能套件（Suite）、平行多宿主变体目录以及宿主原生技能撞名预警。"""
     src = Path(args.source_path).expanduser().resolve()
@@ -532,6 +595,18 @@ def cmd_register_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
 
     entrypoints = [x.strip() for x in (args.entrypoints or "").split(",") if x.strip()]
     prev = reg["suites"].get(suite_id, {})
+    raw_cat = (getattr(args, "category", "") or "").strip()
+    if raw_cat:
+        default_category = "/".join(Taxonomy.load(cp).validate(raw_cat))
+    elif prev.get("default_category"):
+        default_category = prev.get("default_category")
+    else:
+        member_cats = {
+            e.get("category")
+            for e in reg["skills"].values()
+            if e.get("suite_id") == suite_id and e.get("status") != "archived" and e.get("category")
+        }
+        default_category = next(iter(member_cats)) if len(member_cats) == 1 else None
     reg["suites"][suite_id] = {
         **prev,
         "title": args.title or prev.get("title") or suite_id,
@@ -546,12 +621,16 @@ def cmd_register_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
         "canonical_repo_path": prev.get("canonical_repo_path"),
         "shared_dirs": shared_names,
         "entrypoints": entrypoints or prev.get("entrypoints", []),
-        "preserve_native_taxonomy": prev.get("preserve_native_taxonomy", True),
+        "default_category": default_category,
         "installed_at": prev.get("installed_at") or utc_now_iso(),
     }
+    reg["suites"][suite_id].pop("preserve_native_taxonomy", None)
     atomic_write_json(cp.registry_path, reg)
     rebuild_derived_views(cp)
-    emit_output({"status": "suite_registered", "suite_id": suite_id, "shared_dirs": shared_names}, args.json)
+    emit_output(
+        {"status": "suite_registered", "suite_id": suite_id, "shared_dirs": shared_names, "default_category": default_category},
+        args.json,
+    )
 
 
 def _ensure_suite_shared_links(suite_root: Path, skill_parent: Path, shared_dirs: list[str]) -> list[str]:
@@ -688,7 +767,7 @@ def cmd_import_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
         "canonical_repo_path": canonical_repo_logical,
         "shared_dirs": shared_names,
         "entrypoints": explicit_eps,
-        "preserve_native_taxonomy": True,
+        "default_category": default_cat,
         "installed_at": now,
     }
 
@@ -697,11 +776,8 @@ def cmd_import_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
         s_src = src / item["relative_dir"]
         cname = item["name"]
         final_id = f"{suite_id}--{cname}" if cname in reg["skills"] else cname
-        nat_cat = None if item["native_category"] == "general" else item["native_category"]
-        dest_parent = (suite_root / nat_cat) if nat_cat else suite_root
-        dest_dir = dest_parent / final_id
+        dest_dir = suite_root / final_id
         copy_clean_skill_tree(s_src, dest_dir)
-        _ensure_suite_shared_links(suite_root, dest_parent, shared_names)
 
         thash = compute_tree_hash(dest_dir)
         fm = parse_skill_frontmatter(dest_dir / "SKILL.md")
@@ -722,8 +798,7 @@ def cmd_import_suite(cp: ControlPlane, args: argparse.Namespace) -> None:
             "mounted_agents": [],
             "category": mapped_cat,
             "suite_id": suite_id,
-            "suite_category": nat_cat,
-            "tags": [suite_id] + ([nat_cat] if nat_cat else []),
+            "tags": [suite_id],
             "description": fm["description"],
             "routing_hint": hint,
             "conflict_group": conflict_grp,
@@ -847,15 +922,14 @@ def cmd_commit(cp: ControlPlane, args: argparse.Namespace) -> None:
     host_builtins = scan_host_builtin_skills(load_agent_targets(cp)).get(canonical_name, [])
 
     suite_id = (args.suite or "").strip() or None
-    suite_category = (args.suite_category or "").strip().strip("/") or None
     shared_links: list[str] = []
 
     if suite_id:
         if suite_id not in reg["suites"]:
             raise ValueError(f"未注册的套件 '{suite_id}'，请先执行 register-suite。")
         suite_root = cp.suites_dir / suite_id
-        dest_parent = (suite_root / suite_category) if suite_category else suite_root
-        dest_dir = dest_parent / final_id
+        dest_parent = suite_root
+        dest_dir = suite_root / final_id
     else:
         dest_parent = cp.vault_dir.joinpath(*cat_parts)
         dest_dir = dest_parent / final_id
@@ -865,10 +939,6 @@ def cmd_commit(cp: ControlPlane, args: argparse.Namespace) -> None:
 
     dest_parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(staged_dir), str(dest_dir))
-
-    if suite_id:
-        shared_dirs = reg["suites"][suite_id].get("shared_dirs", [])
-        shared_links = _ensure_suite_shared_links(cp.suites_dir / suite_id, dest_parent, shared_dirs)
 
     tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
     now = utc_now_iso()
@@ -885,7 +955,6 @@ def cmd_commit(cp: ControlPlane, args: argparse.Namespace) -> None:
         "mounted_agents": [],
         "category": canonical_category,
         "suite_id": suite_id,
-        "suite_category": suite_category,
         "tags": tags,
         "description": (args.description or fm["description"]).strip(),
         "routing_hint": routing_hint,
@@ -1006,7 +1075,6 @@ def rebuild_derived_views(cp: ControlPlane) -> dict[str, Any]:
                 "canonical_name": entry.get("canonical_name", sid),
                 "category": entry.get("category", ""),
                 "suite_id": entry.get("suite_id"),
-                "suite_category": entry.get("suite_category"),
                 "status": entry.get("status"),
                 "residency": entry.get("residency", "on_demand"),
                 "tags": entry.get("tags", []),
@@ -1078,6 +1146,7 @@ def rebuild_derived_views(cp: ControlPlane) -> dict[str, Any]:
             f"# 成套技能集视图：{suite_meta.get('title', suite_id)}（suite:{suite_id}）",
             "",
             f"- **套件简介**：{suite_meta.get('description', '')}",
+            f"- **默认归类**：`{suite_meta.get('default_category') or '未设置'}`",
             f"- **激活主变体**：`{suite_meta.get('primary_variant', 'default')}`"
             + (
                 f"（备查未索引变体：{', '.join(f'`{v}`' for v in suite_meta.get('unindexed_variants', []))}）"
@@ -1090,15 +1159,13 @@ def rebuild_derived_views(cp: ControlPlane) -> dict[str, Any]:
         if suite_meta.get("canonical_repo_path"):
             lines.append(f"- **伴生运行时根路径**：`{suite_meta['canonical_repo_path']}`")
         lines.append("")
-        by_subcat: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+        by_category: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         for sid, entry in s_items:
-            cat_parts = [p for p in (entry.get("category") or "").split("/") if p]
-            fallback_group = "/".join(cat_parts[:2]) if len(cat_parts) >= 2 else "general"
-            sub_label = f"原生子分类：{entry['suite_category']}" if entry.get("suite_category") else f"领域归类分组：{fallback_group}"
-            by_subcat.setdefault(sub_label, []).append((sid, entry))
+            group = entry.get("category") or "general"
+            by_category.setdefault(group, []).append((sid, entry))
 
-        for subcat, items in sorted(by_subcat.items()):
-            lines.append(f"## {subcat}")
+        for cat, items in sorted(by_category.items()):
+            lines.append(f"## 领域归类分组：{cat}")
             lines.append("")
             lines.append("| 技能标识 | 映射多级领域 | 描述与角色 | 路由消歧提示 |")
             lines.append("| :--- | :--- | :--- | :--- |")
@@ -1432,7 +1499,7 @@ def cmd_check_drift(cp: ControlPlane, args: argparse.Namespace) -> None:
 
 
 def cmd_audit(cp: ControlPlane, args: argparse.Namespace) -> None:
-    """执行生态健康审计：冷热分层（豁免 always_on）、30+ 分类裂变预警、宿主内置只读扫描与同簇消歧缺失提醒。"""
+    """执行生态健康审计：冷热分层（豁免 always_on）、30+ 分类裂变预警（套件成员豁免）、套件归口偏差提示、宿主内置只读扫描与同簇消歧缺失提醒。"""
     reg = load_registry(cp)
     taxonomy = Taxonomy.load(cp)
     always_on_list: list[str] = []
@@ -1465,6 +1532,23 @@ def cmd_audit(cp: ControlPlane, args: argparse.Namespace) -> None:
                 missing_hints_in_cluster.append(sid)
 
     fission_alerts = compute_fission_alerts(reg, taxonomy, args.fission_threshold)
+    suite_category_deviations: list[dict[str, Any]] = []
+    for sid, smeta in sorted(reg["suites"].items()):
+        default_cat = smeta.get("default_category")
+        active_members = [
+            e for e in reg["skills"].values() if e.get("suite_id") == sid and e.get("status") != "archived"
+        ]
+        member_categories = sorted({e.get("category") for e in active_members if e.get("category")})
+        if not default_cat or any(cat != default_cat for cat in member_categories):
+            suite_category_deviations.append(
+                {
+                    "suite_id": sid,
+                    "default_category": default_cat,
+                    "member_categories": member_categories,
+                    "deviating_count": sum(1 for e in active_members if e.get("category") != default_cat),
+                    "advice": "如属用户显式二次归类可忽略；如需恢复套件统一归口，可执行 reclassify-suite <suite_id> --category <路径>。",
+                }
+            )
     builtins = scan_host_builtin_skills(load_agent_targets(cp), cp.protected_entries)
 
     emit_output(
@@ -1475,6 +1559,7 @@ def cmd_audit(cp: ControlPlane, args: argparse.Namespace) -> None:
             "cold_pinned_demote_candidates": cold_pinned,
             "hot_on_demand_promote_candidates": hot_on_demand,
             "category_fission_alerts": fission_alerts,
+            "suite_category_deviations": suite_category_deviations,
             "conflict_clusters": clusters,
             "cluster_members_missing_routing_hint": missing_hints_in_cluster,
             "host_builtin_readonly_count": len(builtins),
@@ -1619,6 +1704,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_recls.add_argument("--category", required=True, help="目标多级分类路径")
     p_recls.add_argument("--dry-run", action="store_true")
 
+    p_recls_suite = sub.add_parser("reclassify-suite", help="按套件批量统一归类并更新套件默认归类（物理目录内聚不变）")
+    p_recls_suite.add_argument("suite_id")
+    p_recls_suite.add_argument("--category", required=True, help="套件统一的目标多级分类路径")
+    p_recls_suite.add_argument("--dry-run", action="store_true")
+
     p_insp = sub.add_parser("inspect-source", help="只读探测候选源，识别单技能、成套集合（Suite）与多宿主平行变体")
     p_insp.add_argument("source_path", help="待探测的本地技能目录或仓库路径")
     p_insp.add_argument("--source-ref", default="", help="可选上游来源标识")
@@ -1631,6 +1721,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_suite.add_argument("--source-ref", default="")
     p_suite.add_argument("--shared-dir", action="append")
     p_suite.add_argument("--entrypoints", default="")
+    p_suite.add_argument("--category", default="", help="套件默认规范分类路径（可选；未传时继承既有值或成员统一分类）")
 
     p_imps = sub.add_parser("import-suite", help="带主变体筛选器（Suite Variant Filter）的一键套件导入")
     p_imps.add_argument("source_path", help="多技能仓库根目录")
@@ -1640,7 +1731,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_imps.add_argument("--variant", default="", help="当存在多宿主平行目录时，指定唯一激活入检索索引的主变体（如 skills）")
     p_imps.add_argument("--agent-variant", action="append", help="可选按宿主绑定特定变体（如 codex=skills-codex）")
     p_imps.add_argument("--default-category", required=True, help="套件成员默认映射的规范多级分类")
-    p_imps.add_argument("--category-map", default="", help="可选 JSON 映射文件（按技能名精细指定多级分类）")
+    p_imps.add_argument("--category-map", default="", help="可选 JSON 映射文件（按技能名精细指定多级分类；仅用户明确要求套件二次归类时使用，默认不推荐）")
     p_imps.add_argument("--shared-dir", action="append", help="额外共享目录路径")
     p_imps.add_argument("--entrypoints", default="")
     p_imps.add_argument("--source-ref", default="")
@@ -1656,7 +1747,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_commit.add_argument("--id")
     p_commit.add_argument("--category", required=True, help="规范多级分类路径 '<L1>/<L2>[/<L3>...]'")
     p_commit.add_argument("--suite")
-    p_commit.add_argument("--suite-category")
     p_commit.add_argument("--tags", default="")
     p_commit.add_argument("--description", default="")
     p_commit.add_argument("--source-type", default="external_git", choices=["external_git", "local_authored", "local_fork"])
@@ -1717,6 +1807,7 @@ def main() -> None:
         "init": cmd_init,
         "add-category": cmd_add_category,
         "reclassify": cmd_reclassify,
+        "reclassify-suite": cmd_reclassify_suite,
         "inspect-source": cmd_inspect_source,
         "register-suite": cmd_register_suite,
         "import-suite": cmd_import_suite,

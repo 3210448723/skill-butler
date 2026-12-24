@@ -47,7 +47,7 @@ python <butler_dir>/scripts/butler_cli.py --json generate-plan --out migration_p
 
 - **协同家族归属决策**：对 `related_skill_families`（通过正文编排调用或互斥边界互指识别出的同门技能组），询问用户倾向于**合并为一个自研套件（`--form-suite`）**，还是保持**独立单技能按规范三级类目存放**。
 - **未追踪来源定性与防同名异义误绑**：列出 `third_party_or_local_untracked` 技能请用户确认为 `local_authored` 自研或补充公开/私有仓库 URL。**特别注意**：对 `repo_confidence` 为 `candidate_remote_unverified`（仅 GitHub 仓库名撞车但描述/语种不重合）的远程候选，Agent **严禁盲目自动绑定**，必须比对远程简介/README 与本地 `SKILL.md` 内容或交由用户确认，防止同名异义仓库张冠李戴。
-- **LLM 语义复核三级分类与 30+ 裂变检查**：Agent 必须读取 `config/taxonomy.yaml`，逐一核查所有独立技能与套件子技能的 `category` 是否精准贴合十大通用领域的预设三级节点；若词元粗排有偏差，立即用 `update-plan --set-category` 修正后再呈交用户确认。若任一分类节点直属技能达 `30+`，主动建议通过 `add-category` 动态裂变新子类。
+- **LLM 语义复核分类与 30+ 裂变检查**：Agent 必须读取 `config/taxonomy.yaml`，逐项核查所有独立技能的 `category` 与各套件的 `default_category` 是否精准贴合十大通用领域的预设三级节点；若词元粗排有偏差，立即用 `update-plan --set-category` 修正后再呈交用户确认。套件默认遵循单一分类轴（一个套件一类），仅在用户明确要求时才按成员细分；任何分类节点直属独立技能达 `30+`，主动建议通过 `add-category` 动态裂变新子类（套件成员不参与裂变告警）。
 
 ### 弃用项处理、跨源相似技能簇消歧与双轨常驻遴选
 

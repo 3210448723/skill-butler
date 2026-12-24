@@ -27,8 +27,8 @@
 ## 核心特性
 
 - **极简常驻扫描面与四层渐进式披露**：Agent 扫描区默认仅挂载 `skill-butler`（会话启动仅注入精炼的 Frontmatter 触发描述，激活后提供一步到位的自包含检索路由指引）及极少数常驻技能；其余技能按“常驻层 $\to$ 二级汇聚与套件骨架层（`INDEX.md`）$\to$ 三级+局部消歧层（`views/*.md` / `browse`）$\to$ 技能正文层”按需加载。
-- **十大领域中英双语预设三级分类与 30+ 动态裂变**：内置正交、领域中立的中英双语三级分类树（[taxonomy.yaml](./butler/config/taxonomy.yaml)），确保中英文第三方公开技能均能获得高精度零样本归类建议；支持命令行 `add-category` 动态扩展子类；单节点直属技能达 `30+` 时自动输出标签聚类裂变建议，并支持 `reclassify` 无损下沉（自动重连挂载软链）。
-- **成套技能集一等公民、伴生运行时与主变体筛选（Suite Variant Filter）**：多技能仓库优先以 `vault/suites/<suite-id>/` 整体纳管，自动推断核心流水线 `entrypoints` 并联接 `shared-references` 等共享目录；附带 `tools/`、`mcp-servers/` 等伴生脚本的整仓自动留存 `sources/<suite-id>/repo/` 规范运行时树；集合重叠检测算法自动识别同级或嵌套平行宿主变体，仅激活一套主变体进入检索索引，其余变体归存 `sources/` 备查。
+- **十大领域中英双语预设三级分类与 30+ 动态裂变**：内置正交、领域中立的中英双语三级分类树（[taxonomy.yaml](./butler/config/taxonomy.yaml)），确保中英文第三方公开技能均能获得高精度零样本归类建议；支持命令行 `add-category` 动态扩展子类；独立技能单节点直属达 `30+` 时自动输出标签聚类裂变建议，并支持 `reclassify` 无损下沉（自动重连挂载软链）；成套技能集成员默认豁免裂变告警。
+- **成套技能集一等公民、单一分类轴与主变体筛选（Suite Variant Filter）**：多技能仓库优先以 `vault/suites/<suite-id>/` 整体纳管，采用单一功能分类轴 `skills[].category`：套件默认按 `default_category` 整套统一归口（一个套件一类），上游原生目录仅用于溯源与物理结构留存；支持通过 `reclassify-suite` 整包迁移类目，若用户明确要求二次归类亦可用 `--category-map` 或 `reclassify` 精细映射。自动推断核心流水线 `entrypoints` 并联接 `shared-references` 等共享目录；附带 `tools/`、`mcp-servers/` 等伴生脚本的整仓自动留存 `sources/<suite-id>/repo/` 规范运行时树；集合重叠检测算法自动识别同级或嵌套平行宿主变体，仅激活一套主变体进入检索索引，其余变体归存 `sources/` 备查。
 - **外部路径指针与外围配置闭环治理**：自动扫描宿主外围配置（如 `mcp.json`、`config.toml`）并零硬编码自发现技能声明的伴生隐藏目录（如 `~/.<tool>/repo`、`repo.txt` 及外部软链），在 `organize` 与 `reconcile-pointers` 时事务级同步更新旧路径指针，`rollback` 时字节级原样还原，彻底杜绝迁移后伴生脚本寻址断裂。
 - **双轨常驻 + 跨端共享与单宿主 DIY**：严格区分贯穿全流程的横切守卫技能（`always_on`，豁免冷门降级审计）与阶段高频工具（`pinned`）；默认多 Agent 共享全局常驻集，同时各 Agent 可通过 `diy` 独立增删挂载或绑定专属套件变体。
 - **宿主内置原生技能只读防遮蔽**：自动识别宿主 `.system/`、`builtin/skills/` 等原生调优技能，永久只读保留并严厉拦截同名外部软链遮蔽。

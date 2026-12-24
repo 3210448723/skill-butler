@@ -27,7 +27,7 @@
 
 - **极致上下文节制与四层渐进式披露**：默认扫描面仅保留 `skill-butler`（会话启动仅注入精炼的 Frontmatter 触发描述，激活后提供一步到位的自包含路由指令并将复杂治理分流至按需 SOP）、极少数横切常驻技能（`always_on`）与高频置顶技能（`pinned`）；其余资产按“常驻层 $\to$ 二级汇聚与套件骨架层 $\to$ 三级+局部消歧层 $\to$ 技能正文层”四级按需披露。
 - **存量扁平盘点溯源与双向无损互转**：自动区分宿主自带原生技能、第三方公开仓库技能（多维推断 `repo_url`）与本机自研技能，自动聚类原本同属一个公开仓库或存在协同互指关系的关联技能群，并提供事务级安全的 `organize`（扁平 $\to$ 组织化）、`flatten`（组织化 $\to$ 扁平）与 `rollback`（字节级原样回滚）双向转换引擎。
-- **预设三级通用分类与 30+ 动态裂变**：内置十大通用领域预设三级深度（`<L1>/<L2>/<L3>`）规范树，支持命令行 `add-category` 动态注册新子类；任一节点直属技能达 `30+` 自动触发分类裂变建议，并支持结构化 `tags` 与 `conflict_group` 进阶自定义细分。
+- **预设三级通用分类与 30+ 动态裂变**：内置十大通用领域预设三级深度（`<L1>/<L2>/<L3>`）规范树，支持命令行 `add-category` 动态注册新子类；独立技能分类节点直属达 `30+` 自动触发分类裂变建议（套件成员默认豁免），并支持结构化 `tags` 与 `conflict_group` 进阶自定义细分。
 - **成套技能集优先与主变体筛选（Suite Variant Filter）**：多技能仓库优先以 `vault/suites/<suite-id>/` 自成一类纳管；遇到多宿主平行变体目录时，仅激活一套主变体进入 `catalog.json`，其余变体留存 `sources/<suite-id>/` 备查（或按宿主绑定）。
 - **全局共享基线 + 单宿主按需 DIY + 配置隐私脱敏**：默认所有受管 Agent 共享同一套常驻配置，支持单 Agent 通过 `diy` 独立增删挂载；公共默认配置与个人本地路径/偏好通过 `butler.default.yaml` 与 `.gitignore` 隔离的 `local.yaml` 分层解耦。
 - **魔改规范留痕与三方冲突四选一裁决**：前置快照、Unified Diff 补丁与语义原因留痕，上游更新自动阻断对魔改及未追认手工漂移项的覆盖，提供清晰的三方对比与四选一裁决。
@@ -109,12 +109,13 @@ Skill Butler 严格遵守以下六条不可违背的系统不变量：
 [butler/config/taxonomy.yaml](../butler/config/taxonomy.yaml) 预设覆盖通用软件工程与知识工作的十大一级领域（`engineering`、`infra-security`、`data-science`、`research`、`product-design`、`communication`、`business-ops`、`career-education`、`hardware-robotics`、`meta`）、三十余个二级子类及近百个三级子类：
 
 - 支持将技能归入二级（`<L1>/<L2>`）或预设三级（`<L1>/<L2>/<L3>`），并支持通过 `ledger_ops.py add-category` 动态注册自定义三级或更深裂变层级。
-- 任一分类节点直属技能达 `fission_threshold`（默认 `30`）时，`audit` 与 `commit` 自动触发分类裂变提醒并聚合高频标签簇，配合 `reclassify` 平滑下沉（已挂载软链自动跟随重连）；进阶用户亦可自由组合结构化 `tags` 与 `conflict_group` 精细细分。
+- 独立技能分类节点直属达 `fission_threshold`（默认 `30`）时，`audit` 与 `commit` 自动触发分类裂变提醒并聚合高频标签簇，配合 `reclassify` 平滑下沉（已挂载软链自动跟随重连）；套件成员默认不参与裂变告警，`audit` 仅对偏离套件 `default_category` 的成员输出非阻断提示。进阶用户亦可自由组合结构化 `tags` 与 `conflict_group` 精细细分。
 - Tier 1 `ledger/INDEX.md` 恒定汇聚到二级类目统计，三级及更深明细仅在 Tier 2 `ledger/views/<domain>.md` 与 `browse` 中按需披露。
 
 ### 成套技能集与主变体筛选器（Suite Variant Filter）
 
-- 多技能仓库优先以 `vault/suites/<suite-id>/` 自成一类纳管，保留原生子分类并自动联接共享目录（如 `shared-references`）。
+- 多技能仓库优先以 `vault/suites/<suite-id>/` 自成一类纳管，采用单一功能分类轴 `skills[].category`：套件默认按 `default_category` 整套统一归口（一个套件一类），成员在 `vault/` 内扁平存放并自动联接共享目录（如 `shared-references`）；上游原生目录仅作溯源与物理结构留存，不映射为嵌套分类。
+- 支持 `reclassify-suite <suite_id> --category <路径>` 整包迁移套件归口（同步更新成员 `category` 且保持物理目录内聚不变）；若用户明确要求二次归类，亦可通过 `import-suite --category-map` 或单技能 `reclassify` 精细映射，默认不自动拆分套件分类。
 - 针对同时打包了同级或嵌套多套宿主适配目录的仓库（如 `skills/` vs `skills-codex/` 或 `skills/skills-codex/`），集合重叠度算法自动分离平行变体容器，`import-suite --variant <主变体>` 强制仅激活唯一主变体进入 `catalog.json`，其余宿主变体归存至 `sources/<suite-id>/` 备查（支持按宿主绑定）。
 
 ### 双轨常驻、跨端 DIY 与同簇多路线必问推荐
@@ -160,6 +161,6 @@ Skill Butler 严格遵守以下六条不可违背的系统不变量：
 | :--- | :--- | :--- |
 | `butler_cli.py` | `ledger` / `mount` / `diff` / `migrate` 及高频快捷命令 | 统一命令行路由总入口，透传 `--root` 与 `--json` |
 | `migrate_mgr.py` | `discover` / `generate-plan` / `update-plan` / `organize` / `reconcile-pointers` / `flatten` / `rollback` | 存量扁平技能盘点、公开仓库 URL 溯源与远程候选防误绑校验、外部路径指针自发现与事务级同步更新/回滚、同源套件与关联家族聚类、扁平 $\leftrightarrow$ 组织化双向无损互转（强制 `--dry-run --confirm` 门禁） |
-| `ledger_ops.py` | `init` / `add-category` / `reclassify` / `inspect-source` / `register-suite` / `import-suite` / `stage` / `commit` / `abort` / `rebuild` / `browse` / `search` / `record-use` / `check-drift` / `audit` / `archive` / `restore` / `purge` | 多级分类校验与 30+ 动态裂变、Suite Variant Filter 过滤入库、同簇多路线必问标记、双轨冷热审计及 `purge --dry-run --confirm` 门禁 |
+| `ledger_ops.py` | `init` / `add-category` / `reclassify` / `reclassify-suite` / `inspect-source` / `register-suite` / `import-suite` / `stage` / `commit` / `abort` / `rebuild` / `browse` / `search` / `record-use` / `check-drift` / `audit` / `archive` / `restore` / `purge` | 多级分类校验与 30+ 动态裂变、套件默认归口与批量重归类、Suite Variant Filter 过滤入库、同簇多路线必问标记、双轨冷热审计及 `purge --dry-run --confirm` 门禁 |
 | `mount_mgr.py` | `register-agent` / `mount-butler` / `pin` / `unpin` / `diy` / `sync-mounts` / `mount-shared` / `status` | 全局共享常驻同步、单 Agent DIY 增减与套件变体绑定、Windows Symlink/Junction 自适应、宿主 `.system / builtin` 原生只读防遮蔽 |
 | `diff_engine.py` | `snapshot` / `gen-patch` / `record-mod` / `stage-update` / `three-way` / `apply-update` | 原始基准幂等快照保护、手工漂移追认、未追认漂移更新阻断、非冲突草稿预合并（`--prepare-draft`）、四选一裁决及覆盖 `--dry-run --confirm` 门禁 |

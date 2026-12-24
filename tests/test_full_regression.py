@@ -248,6 +248,22 @@ def test_group_b_suite_variant_filter_and_host_builtin_readonly() -> None:
         assert cat_data["total_active"] == 2, "未激活的平行变体不应污染 catalog.json"
         assert (cp / "sources" / "mhost" / "skills-codex" / "idea-miner" / "SKILL.md").is_file()
 
+        # 验证套件单一分类轴（默认一套件一类）、扁平存放与 reclassify-suite 整包归口
+        reg_b = json.loads((cp / "ledger" / "registry.json").read_text(encoding="utf-8"))
+        assert reg_b["suites"]["mhost"]["default_category"] == "research/ideation/topic-discovery"
+        assert all(e["category"] == "research/ideation/topic-discovery" for e in reg_b["skills"].values())
+        assert all("suite_category" not in e for e in reg_b["skills"].values())
+        dry_suite = run_butler(
+            cp, "reclassify-suite", "mhost", "--category", "research/manuscript/paper-drafting", "--dry-run"
+        )
+        assert dry_suite["changed_count"] == 2
+        recls_suite = run_butler(cp, "reclassify-suite", "mhost", "--category", "research/manuscript/paper-drafting")
+        assert recls_suite["status"] == "suite_reclassified"
+        reg_b2 = json.loads((cp / "ledger" / "registry.json").read_text(encoding="utf-8"))
+        assert reg_b2["suites"]["mhost"]["default_category"] == "research/manuscript/paper-drafting"
+        assert all(e["category"] == "research/manuscript/paper-drafting" for e in reg_b2["skills"].values())
+        assert run_butler(cp, "audit")["suite_category_deviations"] == []
+
         # 验证套件共享目录相对路径 ../shared-references/norm.md 连通
         rel_norm = (cp / "vault" / "suites" / "mhost" / "idea-miner" / ".." / "shared-references" / "norm.md").resolve()
         assert rel_norm.is_file()

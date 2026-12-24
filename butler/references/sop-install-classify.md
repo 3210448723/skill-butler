@@ -20,10 +20,12 @@
 python "<butler_dir>/scripts/butler_cli.py" --json inspect "<候选源路径>"
 ```
 
-### 成套技能集优先自成一类
+### 成套技能集默认自成一类（单一分类轴）
 
 当 `detected_kind` 为 `skill_suite`（仓库自带多技能与目录体系）时，优先建议用户采用**成套技能集（`suites/<suite-id>`）**整体纳管，保留其内聚工作流与共享引用目录（如 `shared-references/`）：
 
+- **单一分类轴与默认归口**：系统仅以 `skills[].category`（取值来自 `ledger/taxonomy.yaml`）作为唯一分类字段；上游仓库原生目录仅用于溯源与物理结构留存，不映射为嵌套分类。成套技能集默认整包归入 `--default-category` 指定的**一个**规范多级分类（一个套件一类），套件元数据记录 `default_category`，成员在 `vault/` 内扁平存放、共享目录仍按其内聚结构保留。
+- **尊重用户显式二次归类**：若用户**明确**要求对已有成套仓库做二次归类（无论在原套装基础上细分，还是打散映射到自定义类别、不用仓库原生组织形式），必须尊重并执行该选择，仅默认不推荐：导入时可用 `--category-map <JSON>` 按技能名指定映射，纳管后可用 `reclassify` 单技能调整，或用 `reclassify-suite` 将整套统一迁至另一类目（同时更新套件 `default_category` 与全部成员 `category`，物理目录保持内聚不变）。若用户未明确要求二次归类，不得自动按成员内容拆分套件类目。
 - **套件主变体筛选（Suite Variant Filter）**：若探测报告显示 `has_parallel_variants: true`（例如仓库同时包含同级或嵌套的 `skills/`、`skills-codex/` 等多套面向不同宿主的平行同名目录），**严禁全量盲目导入**！必须提示用户指定**唯一激活入检索索引的主变体**（通常推荐 `skills`），其余平行变体由脚本自动留存至 `sources/<suite-id>/` 备查（亦可按需通过 `--agent-variant` 绑定给特定宿主）；若仓库顶层附带 `tools/`、`mcp-servers/` 等伴生运行时脚本，脚本会自动留存 `sources/<suite-id>/repo` 完整运行时树并推断核心流水线 `entrypoints`：
 
 ```bash
@@ -32,6 +34,8 @@ python "<butler_dir>/scripts/butler_cli.py" --json import-suite "<仓库路径>"
   --suite "<suite-id>" --title "<名称>" --description "<定位>" \
   --variant "skills" --default-category "<L1/L2[/L3]>" --dry-run
 ```
+
+- **裂变告警与归口审计**：套件成员默认不参与 30+ 分类裂变告警（避免被拆散后误触发裂变建议）；`audit` 会对偏离套件 `default_category` 的成员输出 `suite_category_deviations` 提示（不阻断）。若属用户显式二次归类可忽略；如需恢复统一归口，执行 `reclassify-suite <suite-id> --category "<L1/L2[/L3]>" --dry-run` 预览后再正式执行。
 
 若该套件在宿主外部伴生目录（如 `~/.<tool>/repo`）依赖全局路径指针定位伴生脚本，导入后可执行 `python "<butler_dir>/scripts/butler_cli.py" reconcile-pointers --dry-run` 巡检并一键对齐外部指针。
 
@@ -53,7 +57,7 @@ python "<butler_dir>/scripts/butler_cli.py" --json stage "<技能目录>" --sour
 
 - **多级分类选择与 30+ 裂变治理**：
   - 对照 `ledger/taxonomy.yaml` 选择规范的 `<L1>/<L2>` 或预设三级 `<L1>/<L2>/<L3>` 路径，严禁针对个别技能随意杜撰顶层分类。
-  - 若现有子类确实缺失通用领域，或某分类节点直属技能达到 `30+` 触发 `fission_alerts` 裂变建议，可通过命令行动态注册第三级（或更深裂变级）子类并通过 `reclassify` 细化迁移；亦可按用户偏好结合结构化 `--tags` 与 `--conflict-group` 做进阶细分：
+  - 若现有子类确实缺失通用领域，或某分类节点直属独立技能达到 `30+` 触发 `fission_alerts` 裂变建议，可通过命令行动态注册第三级（或更深裂变级）子类并通过 `reclassify` 细化迁移；亦可按用户偏好结合结构化 `--tags` 与 `--conflict-group` 做进阶细分（套件成员默认不参与该裂变告警）：
   ```bash
   python "<butler_dir>/scripts/butler_cli.py" add-category "<L1/L2/L3>" --title "<标题>" --summary "<边界说明>"
   ```

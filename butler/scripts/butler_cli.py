@@ -39,6 +39,7 @@ SHORTCUTS: dict[str, tuple[str, str]] = {
     "inspect-source": ("ledger", "inspect-source"),
     "add-category": ("ledger", "add-category"),
     "reclassify": ("ledger", "reclassify"),
+    "reclassify-suite": ("ledger", "reclassify-suite"),
     "register-suite": ("ledger", "register-suite"),
     "import-suite": ("ledger", "import-suite"),
     "stage": ("ledger", "stage"),

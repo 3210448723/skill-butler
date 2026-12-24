@@ -47,7 +47,7 @@ description: 本地 Agent Skill 总管家、控制面与隔离库按需路由入
 | 管理场景与用户意图 | 必读 SOP 手册（相对 `<butler_dir>`） | 核心 CLI 子命令与快捷入口 |
 | :--- | :--- | :--- |
 | **存量平铺技能盘点、公开仓溯源、扁平 $\leftrightarrow$ 组织化双向互转、外部路径指针同步修复** | `references/sop-discover-convert.md` | `doctor` / `discover` / `generate-plan` / `update-plan` / `organize` / `reconcile-pointers` / `flatten` / `rollback` |
-| **新技能暂存准入、多级分类/动态建类裂变、多宿主套件主变体筛选导入（Suite Variant Filter）** | `references/sop-install-classify.md` | `inspect` / `stage` / `commit` / `abort` / `import-suite` / `register-suite` / `add-category` / `reclassify` |
+| **新技能暂存准入、多级分类/动态建类裂变、多宿主套件主变体筛选导入（Suite Variant Filter）** | `references/sop-install-classify.md` | `inspect` / `stage` / `commit` / `abort` / `import-suite` / `register-suite` / `add-category` / `reclassify` / `reclassify-suite` |
 | **修改已纳管第三方技能前置快照、Unified Diff 补丁生成、手工磁盘漂移巡检与追认** | `references/sop-modify-patch.md` | `check-drift` / `snapshot` / `gen-patch` / `record-mod` |
 | **上游新版拉取预检、三方冲突分析、预合并草稿生成与四选一更新裁决（含 `fork` 血缘固化）** | `references/sop-update-conflict.md` | `stage-update` / `three-way` / `apply-update` |
 | **双轨常驻挂载（`always_on` 横切守卫 / `pinned` 高频工具）、单 Agent DIY 覆盖、停用归档与冷热审计** | 无需额外手册（涉及物理清理时遵守门禁） | `status` / `pin` / `unpin` / `diy` / `sync-mounts` / `audit` / `archive` / `restore` / `purge` |
